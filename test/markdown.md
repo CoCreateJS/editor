@@ -80,7 +80,7 @@ The CRUD client uses self-contained payloads instead of database-specific calls.
 import { crudClient as crud } from "@cocreate/crud/client";
 
 const result = await crud.send({
-    method: "object.read",
+    method: "db.object.read",
     array: "contacts",
     storage: ["indexeddb", "mongodb"],
     filter: {
