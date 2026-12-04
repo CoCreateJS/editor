@@ -1,11 +1,11 @@
 import { bindEditorInput } from "./events.js";
 import { getSelection, setSelection } from "./selection.js";
 import observer from "@cocreate/observer";
+import { queryElements } from "@cocreate/utils/queryElements";
 
 const bindings = new WeakMap();
 const queryBindings = new WeakMap();
 const projectionSelector = "[editor-query], [editor-attribute], [editor-property]";
-let queryElementsPromise;
 
 function attributeRange(editor, part) {
     const source = editor.value;
@@ -98,10 +98,6 @@ function reportControlUpdate(input, update) {
 
 async function findTarget(context, selector) {
     if (!selector) return null;
-    queryElementsPromise ||= import("@cocreate/utils")
-        .then(module => module.queryElements)
-        .catch(error => { queryElementsPromise = undefined; throw error; });
-    const queryElements = await queryElementsPromise;
     return queryElements({ element: context, selector })?.[0] || null;
 }
 

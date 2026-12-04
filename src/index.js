@@ -6,7 +6,7 @@
 import "./index.css";
 import * as lengthEditorDetails from "./editors/utilities/lengthEditorDetails.js";
 import observer from "@cocreate/observer";
-import { queryElements } from "@cocreate/utils";
+import { queryElements } from "@cocreate/utils/queryElements";
 
 const editorSelector = ":is([editor], [contenteditable], input[crdt='true'], textarea[crdt='true']):not([contenteditable='false']):not([editor-query])";
 const bindingSelector = "[editor-query], [editor-attribute], [editor-property]";
