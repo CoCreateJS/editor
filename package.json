@@ -1,9 +1,9 @@
 {
   "name": "@cocreate/editor",
   "version": "1.0.0",
-  "description": "Extensible collaborative editor for text, HTML/DOM, Markdown, and code with syntax highlighting and optional CRDT sync.",
+  "description": "Extensible, headless JavaScript editor for text, code, HTML and Markdown, with syntax highlighting, customizable rendering and optional real-time collaborative editing through CoCreate CRDT synchronization.",
   "keywords": [
-    "cocreate",
+    "cocreatejs",
     "editor",
     "text",
     "code",
@@ -14,7 +14,15 @@
     "crdt",
     "syntax-highlighting",
     "html",
-    "markdown"
+    "markdown",
+    "collaboration",
+    "shared-editing",
+    "javascript-framework",
+    "javascript",
+    "browser",
+    "headless",
+    "declarative",
+    "realtime"
   ],
   "browser": "./src/index.js",
   "files": [
