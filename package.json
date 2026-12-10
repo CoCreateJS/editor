@@ -48,13 +48,13 @@
   "type": "module",
   "main": "./src/index.js",
   "dependencies": {
-    "@cocreate/element-prototype": "^3.0.0",
-    "@cocreate/observer": "^3.0.0",
-    "@cocreate/crdt": "^3.0.0",
-    "@cocreate/utils": "^3.0.0"
+    "@cocreate/element-prototype": "^3.0.1",
+    "@cocreate/observer": "^3.0.1",
+    "@cocreate/crdt": "^3.0.1",
+    "@cocreate/utils": "^3.1.0"
   },
   "devDependencies": {
-    "@cocreate/webpack": "^3.0.0",
+    "@cocreate/webpack": "^3.0.1",
     "playwright-core": "^1.64.1"
   },
   "repository": {
