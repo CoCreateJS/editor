@@ -1,7 +1,7 @@
 import { bindEditorInput } from "./events.js";
 import { getSelection, setSelection } from "./selection.js";
 import observer from "@cocreate/observer";
-import { queryElements } from "@cocreate/utils/queryElements";
+import { queryElement, queryElements } from "@cocreate/utils/queryElements";
 
 const bindings = new WeakMap();
 const queryBindings = new WeakMap();
@@ -98,7 +98,7 @@ function reportControlUpdate(input, update) {
 
 async function findTarget(context, selector) {
     if (!selector) return null;
-    return queryElements({ element: context, selector })?.[0] || null;
+    return queryElement({ element: context, selector });
 }
 
 /** Bind a small input to one live DOM attribute through its editor detail. */
