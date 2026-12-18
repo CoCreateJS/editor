@@ -48,7 +48,7 @@
   "type": "module",
   "main": "./src/index.js",
   "dependencies": {
-    "@cocreate/element-prototype": "^3.0.2",
+    "@cocreate/elements": "^3.1.1",
     "@cocreate/observer": "^3.0.2",
     "@cocreate/crdt": "^3.0.2",
     "@cocreate/utils": "^3.2.0"

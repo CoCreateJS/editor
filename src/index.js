@@ -3,6 +3,7 @@
  * fetched only when a matching editor appears or a parser API is called.
  */
 
+import "@cocreate/elements";
 import "./index.css";
 import * as lengthEditorDetails from "./editors/utilities/lengthEditorDetails.js";
 import observer from "@cocreate/observer";

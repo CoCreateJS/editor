@@ -7,14 +7,14 @@ import webpackPackage from "@cocreate/webpack";
 
 const { FileUploader } = webpackPackage;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const localPrototype = path.resolve(__dirname, "../CoCreate-element-prototype");
+const localElements = path.resolve(__dirname, "../elements");
 
 export default async (env, argv) => {
 	const isProduction = argv && argv.mode === "production";
 	const config = {
 		resolve: {
-			alias: existsSync(localPrototype)
-				? { "@cocreate/element-prototype": localPrototype }
+			alias: existsSync(localElements)
+				? { "@cocreate/elements": localElements }
 				: {}
 		},
 		entry: {
