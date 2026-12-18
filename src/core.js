@@ -216,7 +216,7 @@ export function initElement(element, { force = false } = {}) {
             source = pendingSource;
             details = editorCore.getEditorDetails(element) || details;
         }
-        // Keep Element Prototype value reads aligned with the editor's source,
+        // Keep Elements Prototype value reads aligned with the editor's source,
         // including hosts whose native value property does not exist.
         source = editorSource(source);
         if (setterBinding) {
