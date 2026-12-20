@@ -406,6 +406,26 @@ Object.assign(elementEditorPrototype, {
             throw new DOMException("Reference must be an authored child element.", "NotFoundError");
         return detail.insertAdjacentElement("beforebegin", element);
     },
+    /** Remove an authored direct child through its existing editor. */
+    async removeChild(child) {
+        const detail = getEditorForNode(child);
+        if (detail?.parentNode !== this || !collectionsByEditor.get(this)?.includes(detail) ||
+            ![1, 3, 8].includes(detail.nodeType))
+            throw new DOMException("Node must be an authored child.", "NotFoundError");
+        await detail.remove();
+        return child;
+    },
+    /** Replace an authored child element using the existing insertion and removal API. */
+    async replaceChild(element, child) {
+        const detail = getEditorForNode(child);
+        if (detail?.parentNode !== this || !collectionsByEditor.get(this)?.includes(detail) ||
+            detail.kind !== "element")
+            throw new DOMException("Node must be an authored child element.", "NotFoundError");
+        if (element === child) return child;
+        await this.insertBefore(element, child);
+        await this.removeChild(child);
+        return child;
+    },
     /** Derive this element's inner source range from the flat detail ledger. */
     getContentRange() {
         const collection = collectionsByEditor.get(this);
