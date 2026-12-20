@@ -275,6 +275,13 @@ Object.assign(elementEditorPrototype, {
             value: String(html)
         });
     },
+    /** Insert literal text rather than HTML markup at an adjacent boundary. */
+    insertAdjacentText(position, text) {
+        return this.insertAdjacentHTML(position, String(text)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;"));
+    },
     /** Derive this element's inner source range from the flat detail ledger. */
     getContentRange() {
         const collection = collectionsByEditor.get(this);
