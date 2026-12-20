@@ -393,6 +393,19 @@ Object.assign(elementEditorPrototype, {
                 value: source.slice(range.end, start) + value });
         return element;
     },
+    /** Append an element through the existing adjacent insertion API. */
+    appendChild(element) {
+        return this.insertAdjacentElement("beforeend", element);
+    },
+    /** Insert an element before an authored direct child. */
+    insertBefore(element, reference) {
+        if (reference === null) return this.appendChild(element);
+        const detail = getEditorForNode(reference);
+        if (detail?.parentNode !== this || !collectionsByEditor.get(this)?.includes(detail) ||
+            detail.kind !== "element")
+            throw new DOMException("Reference must be an authored child element.", "NotFoundError");
+        return detail.insertAdjacentElement("beforebegin", element);
+    },
     /** Derive this element's inner source range from the flat detail ledger. */
     getContentRange() {
         const collection = collectionsByEditor.get(this);
