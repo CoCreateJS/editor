@@ -340,7 +340,38 @@ Object.assign(elementEditorPrototype, {
         if (detail.element !== this.element) {
             await point.editor.updateText({ start: point.offset, length: 0, value });
             const node = insertedNode(value);
-            await detail.remove();
+            try {
+                await detail.remove();
+            } catch (error) {
+                try {
+                    const current = getEditorForNode(element);
+                    const destination = getEditorForNode(node);
+                    const sourceCollection = collectionsByEditor.get(current);
+                    const destinationCollection = collectionsByEditor.get(destination);
+                    if (current?.element === detail.element && sourceCollection?.includes(current) &&
+                        destination?.element === this.element && destinationCollection?.includes(destination)) {
+                        const currentRange = current.getOuterRange();
+                        const destinationRange = destination.getOuterRange();
+                        const destinationRoot = this.element.editor;
+                        const sourceText = root.getSource();
+                        const destinationText = destinationRoot.getSource();
+                        const authoritativeSource = root.getText ? await root.getText() : sourceText;
+                        const authoritativeDestination = destinationRoot.getText
+                            ? await destinationRoot.getText() : destinationText;
+                        if (currentRange && destinationRange &&
+                            authoritativeSource === sourceText && authoritativeDestination === destinationText &&
+                            root.getSource() === sourceText && destinationRoot.getSource() === destinationText &&
+                            getEditorForNode(element) === current && getEditorForNode(node) === destination &&
+                            sourceCollection.includes(current) && destinationCollection.includes(destination) &&
+                            sourceText.slice(currentRange.start, currentRange.end) === value &&
+                            destinationText.slice(destinationRange.start, destinationRange.end) === value)
+                            await destination.remove();
+                    }
+                } catch (rollbackError) {
+                    throw new AggregateError([error, rollbackError], "Cross-Editor move and rollback failed.");
+                }
+                throw error;
+            }
             return node;
         }
 
