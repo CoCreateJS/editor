@@ -453,6 +453,34 @@ Object.assign(elementEditorPrototype, {
             else await this.insertAdjacentText("afterend", item);
         }
     },
+    /** Replace this element using the existing adjacent insertion and removal API. */
+    async replaceWith(...items) {
+        if (items.length === 1 && items[0] === this.liveNode) return;
+        if (items.includes(this.liveNode))
+            throw new DOMException("Replacing an element with itself among other items is unsupported.", "NotSupportedError");
+        await this.before(...items);
+        await this.remove();
+    },
+    /** Replace authored children using the existing content range and insertion API. */
+    async replaceChildren(...items) {
+        const range = this.getContentRange();
+        if (!range || !this.getInsertionPoint("beforeend"))
+            throw new Error("No source content range exists for this element.");
+        // Reject existing descendants before removing their authored source.
+        const children = items.map(item => {
+            const detail = item?.nodeType === 1 && getEditorForNode(item);
+            for (let parent = detail?.parentNode; parent; parent = parent.parentNode) {
+                if (parent === this)
+                    throw new DOMException("Replacing children with existing descendants is unsupported.", "NotSupportedError");
+            }
+            if (item?.nodeType === 1 && item.contains(this.liveNode))
+                throw new DOMException("Cannot insert an element into itself or its descendant.", "HierarchyRequestError");
+            return item;
+        });
+        if (range.end > range.start)
+            await submitUpdate(this, { start: range.start, length: range.end - range.start, value: "" });
+        await this.append(...children);
+    },
     /** Derive this element's inner source range from the flat detail ledger. */
     getContentRange() {
         const collection = collectionsByEditor.get(this);
