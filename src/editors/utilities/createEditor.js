@@ -262,6 +262,19 @@ Object.assign(elementEditorPrototype, {
         if (!closingTag) return null;
         return { editor: closingTag, offset: position === "beforeend" ? 0 : closingTag.length };
     },
+    /** Insert authored HTML at an adjacent source boundary. */
+    insertAdjacentHTML(position, html) {
+        position = String(position).toLowerCase();
+        if (!["beforebegin", "afterbegin", "beforeend", "afterend"].includes(position))
+            throw new SyntaxError("Invalid adjacent insertion position.");
+        const point = this.getInsertionPoint(position);
+        if (!point) throw new Error("No source insertion point exists at this position.");
+        return point.editor.updateText({
+            start: point.offset,
+            length: 0,
+            value: String(html)
+        });
+    },
     /** Derive this element's inner source range from the flat detail ledger. */
     getContentRange() {
         const collection = collectionsByEditor.get(this);
