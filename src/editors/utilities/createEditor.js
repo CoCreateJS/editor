@@ -25,10 +25,17 @@ export const getEditorForNode = node => node?.editor || editorsByNode.get(node);
 const validAttributeName = /^[A-Za-z_:][\w:.-]*$/;
 const validStyleProperty = /^(?:--[\w-]+|-?[A-Za-z][\w-]*)$/;
 
-// Split inline CSS only at delimiters outside strings, comments, and functions.
-function styleParts(source) {
+// Find CSS declarations outside strings, comments, and functions.
+function styleDeclarations(source) {
     const parts = [];
-    let start = 0, quote = "", depth = 0, comment = false;
+    let start = 0, colon = -1, quote = "", depth = 0, comment = false;
+    const add = (end, delimiter) => {
+        const part = { start, end, delimiter };
+        parts.push(colon < 0 ? { ...part, property: "" } :
+            { ...part, colon, property: source.slice(start, colon).trim() });
+        start = delimiter;
+        colon = -1;
+    };
     for (let index = 0; index < source.length; index++) {
         const character = source[index], next = source[index + 1];
         if (comment) {
@@ -40,9 +47,10 @@ function styleParts(source) {
         else if (character === "\\\"" || character === "'") quote = character;
         else if (character === "(") depth++;
         else if (character === ")") depth = Math.max(0, depth - 1);
-        else if (character === ";" && depth === 0) { parts.push({ start, end: index, delimiter: index + 1 }); start = index + 1; }
+        else if (character === ":" && depth === 0 && colon < 0) colon = index;
+        else if (character === ";" && depth === 0) add(index, index + 1);
     }
-    parts.push({ start, end: source.length, delimiter: source.length });
+    add(source.length, source.length);
     return parts;
 }
 
@@ -53,24 +61,6 @@ function styleValueRange(attributeSource) {
     if (unquoted) return { start: unquoted[1].length, end: unquoted[1].length + unquoted[2].length };
     if (/^\s*style\s*$/i.test(attributeSource)) return { start: attributeSource.length, end: attributeSource.length };
     throw new TypeError("Style operations require a complete style attribute detail.");
-}
-
-function styleDeclarations(source) {
-    return styleParts(source).map(part => {
-        let quote = "", depth = 0, comment = false, colon = -1;
-        for (let index = part.start; index < part.end; index++) {
-            const character = source[index], next = source[index + 1];
-            if (comment) { if (character === "*" && next === "/") { comment = false; index++; } }
-            else if (quote) { if (character === "\\") index++; else if (character === quote) quote = ""; }
-            else if (character === "/" && next === "*") { comment = true; index++; }
-            else if (character === "\\\"" || character === "'") quote = character;
-            else if (character === "(") depth++;
-            else if (character === ")") depth = Math.max(0, depth - 1);
-            else if (character === ":" && depth === 0) { colon = index; break; }
-        }
-        if (colon < 0) return { ...part, property: "" };
-        return { ...part, colon, property: source.slice(part.start, colon).trim() };
-    });
 }
 
 function submitUpdate(editor, update) {
