@@ -277,10 +277,20 @@ Object.assign(elementEditorPrototype, {
     },
     /** Insert literal text rather than HTML markup at an adjacent boundary. */
     insertAdjacentText(position, text) {
-        return this.insertAdjacentHTML(position, String(text)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;"));
+        position = String(position).toLowerCase();
+        const context = position === "beforebegin" || position === "afterend"
+            ? this.parentNode : this;
+        const tag = context?.tag?.toLowerCase();
+        let value = String(text);
+        if (["script", "style", "xmp", "iframe", "noembed", "noframes"].includes(tag)) {
+            if (new RegExp("</" + tag + "(?=[\\t\\n\\f\\r />]|$)", "i").test(value))
+                throw new SyntaxError("Text contains an unrepresentable raw-text closing tag.");
+        } else {
+            value = value.replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;");
+        }
+        return this.insertAdjacentHTML(position, value);
     },
     /** Insert an element, moving its authored source when it is editor-backed. */
     async insertAdjacentElement(position, element) {
