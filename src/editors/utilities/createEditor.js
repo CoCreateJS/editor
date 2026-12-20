@@ -278,12 +278,21 @@ Object.assign(elementEditorPrototype, {
     /** Insert literal text rather than HTML markup at an adjacent boundary. */
     insertAdjacentText(position, text) {
         position = String(position).toLowerCase();
+        if (!["beforebegin", "afterbegin", "beforeend", "afterend"].includes(position))
+            throw new SyntaxError("Invalid adjacent insertion position.");
         const context = position === "beforebegin" || position === "afterend"
             ? this.parentNode : this;
         const tag = context?.tag?.toLowerCase();
         let value = String(text);
         if (["script", "style", "xmp", "iframe", "noembed", "noframes"].includes(tag)) {
-            if (new RegExp("</" + tag + "(?=[\\t\\n\\f\\r />]|$)", "i").test(value))
+            const point = this.getInsertionPoint(position);
+            const range = context.getContentRange();
+            const source = context.element.editor.getSource();
+            const start = point && point.editor.getStart() + point.offset;
+            if (!point || !range || start < range.start || start > range.end)
+                throw new Error("No raw-text source insertion point exists at this position.");
+            const content = source.slice(range.start, start) + value + source.slice(start, range.end);
+            if (new RegExp("</" + tag + "(?=[\\t\\n\\f\\r />]|$)", "i").test(content))
                 throw new SyntaxError("Text contains an unrepresentable raw-text closing tag.");
         } else {
             value = value.replace(/&/g, "&amp;")
