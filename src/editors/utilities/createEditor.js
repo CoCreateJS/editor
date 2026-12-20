@@ -426,6 +426,33 @@ Object.assign(elementEditorPrototype, {
         await this.removeChild(child);
         return child;
     },
+    /** Insert elements or literal strings using the adjacent insertion methods. */
+    async append(...items) {
+        for (const item of items) {
+            if (item?.nodeType === 1) await this.insertAdjacentElement("beforeend", item);
+            else await this.insertAdjacentText("beforeend", item);
+        }
+    },
+    async prepend(...items) {
+        for (let index = items.length - 1; index >= 0; index--) {
+            const item = items[index];
+            if (item?.nodeType === 1) await this.insertAdjacentElement("afterbegin", item);
+            else await this.insertAdjacentText("afterbegin", item);
+        }
+    },
+    async before(...items) {
+        for (const item of items) {
+            if (item?.nodeType === 1) await this.insertAdjacentElement("beforebegin", item);
+            else await this.insertAdjacentText("beforebegin", item);
+        }
+    },
+    async after(...items) {
+        for (let index = items.length - 1; index >= 0; index--) {
+            const item = items[index];
+            if (item?.nodeType === 1) await this.insertAdjacentElement("afterend", item);
+            else await this.insertAdjacentText("afterend", item);
+        }
+    },
     /** Derive this element's inner source range from the flat detail ledger. */
     getContentRange() {
         const collection = collectionsByEditor.get(this);
