@@ -82,13 +82,36 @@ function submitUpdate(editor, update) {
 
 /** Resolve the live element at a target-relative insertion position. */
 function getAdjacentElement(element, position) {
+    if (!element) return null;
+    const owner = getEditorForNode(element)?.element;
+    if (!owner) return null;
+    let node, direction;
     switch (position) {
-        case "beforebegin": return element?.previousElementSibling ?? null;
-        case "afterbegin": return element?.firstElementChild ?? null;
-        case "beforeend": return element?.lastElementChild ?? null;
-        case "afterend": return element?.nextElementSibling ?? null;
+        case "beforebegin":
+            node = element.previousElementSibling;
+            direction = "previousElementSibling";
+            break;
+        case "afterbegin":
+            node = element.firstElementChild;
+            direction = "nextElementSibling";
+            break;
+        case "beforeend":
+            node = element.lastElementChild;
+            direction = "previousElementSibling";
+            break;
+        case "afterend":
+            node = element.nextElementSibling;
+            direction = "nextElementSibling";
+            break;
         default: return null;
     }
+    while (node) {
+        const detail = getEditorForNode(node);
+        if (detail?.kind === "element" && detail.liveNode === node && detail.element === owner)
+            return node;
+        node = node[direction];
+    }
+    return null;
 }
 
 function attributeEditor(elementEditor, name, nativeAttribute) {
