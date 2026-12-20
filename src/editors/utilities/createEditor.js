@@ -282,6 +282,45 @@ Object.assign(elementEditorPrototype, {
             .replace(/</g, "&lt;")
             .replace(/>/g, "&gt;"));
     },
+    /** Insert an element, moving its authored source when it is editor-backed. */
+    async insertAdjacentElement(position, element) {
+        if (element?.nodeType !== 1)
+            throw new TypeError("Adjacent element insertion requires an Element.");
+        position = String(position).toLowerCase();
+        if (!["beforebegin", "afterbegin", "beforeend", "afterend"].includes(position))
+            throw new SyntaxError("Invalid adjacent insertion position.");
+        const point = this.getInsertionPoint(position);
+        if (!point) throw new Error("No source insertion point exists at this position.");
+
+        const detail = getEditorForNode(element);
+        if (!detail) {
+            await point.editor.updateText({ start: point.offset, length: 0, value: element.outerHTML });
+            element.remove();
+            return element;
+        }
+        const root = detail.element?.editor;
+        const range = detail.getOuterRange?.();
+        const source = root?.getSource?.();
+        if (!range || typeof source !== "string" || range.start < 0 ||
+            range.end < range.start || range.end > source.length)
+            throw new Error("Cannot resolve the authored element source.");
+        const value = source.slice(range.start, range.end);
+        if (detail.element !== this.element) {
+            await point.editor.updateText({ start: point.offset, length: 0, value });
+            await detail.remove();
+            return element;
+        }
+
+        const start = point.editor.getStart() + point.offset;
+        if (start >= range.start && start <= range.end) return element;
+        if (start < range.start)
+            await submitUpdate(this, { start, length: range.end - start,
+                value: value + source.slice(start, range.start) });
+        else
+            await submitUpdate(this, { start: range.start, length: start - range.start,
+                value: source.slice(range.end, start) + value });
+        return element;
+    },
     /** Derive this element's inner source range from the flat detail ledger. */
     getContentRange() {
         const collection = collectionsByEditor.get(this);
