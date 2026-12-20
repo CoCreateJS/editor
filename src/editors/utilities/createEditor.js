@@ -80,6 +80,17 @@ function submitUpdate(editor, update) {
     return root.updateText(update);
 }
 
+/** Resolve the live element at a target-relative insertion position. */
+function getAdjacentElement(element, position) {
+    switch (position) {
+        case "beforebegin": return element?.previousElementSibling ?? null;
+        case "afterbegin": return element?.firstElementChild ?? null;
+        case "beforeend": return element?.lastElementChild ?? null;
+        case "afterend": return element?.nextElementSibling ?? null;
+        default: return null;
+    }
+}
+
 function attributeEditor(elementEditor, name, nativeAttribute) {
     if (typeof name !== "string" || !validAttributeName.test(name))
         throw new TypeError("Attribute operations require a valid HTML attribute name.");
@@ -323,19 +334,18 @@ Object.assign(elementEditorPrototype, {
         if (liveParent && element.contains(liveParent))
             throw new DOMException("Cannot insert an element into itself or its descendant.", "HierarchyRequestError");
         const start = point.editor.getStart() + point.offset;
-        const collection = collectionsByEditor.get(this);
-        const insertedNode = value => {
-            const inserted = findEditorAt(collection, start);
-            if (inserted?.kind !== "element" || inserted.getStart() !== start ||
-                inserted.tag !== element.localName || !inserted.liveNode ||
-                this.element.editor.getSource().slice(start, start + value.length) !== value)
+        const insertedNode = () => {
+            const node = getAdjacentElement(this.liveNode, position);
+            const inserted = getEditorForNode(node);
+            if (inserted?.kind !== "element" || inserted.element !== this.element ||
+                inserted.liveNode !== node || node.localName !== element.localName)
                 throw new Error("Cannot resolve the inserted live element.");
-            return inserted.liveNode;
+            return node;
         };
         if (!detail) {
             const value = element.outerHTML;
             await point.editor.updateText({ start: point.offset, length: 0, value });
-            const node = insertedNode(value);
+            const node = insertedNode();
             if (node !== element) element.remove();
             return node;
         }
@@ -348,7 +358,7 @@ Object.assign(elementEditorPrototype, {
         const value = source.slice(range.start, range.end);
         if (detail.element !== this.element) {
             await point.editor.updateText({ start: point.offset, length: 0, value });
-            const node = insertedNode(value);
+            const node = insertedNode();
             try {
                 await detail.remove();
             } catch (error) {
@@ -373,6 +383,7 @@ Object.assign(elementEditorPrototype, {
                             getEditorForNode(element) === current && getEditorForNode(node) === destination &&
                             sourceCollection.includes(current) && destinationCollection.includes(destination) &&
                             sourceText.slice(currentRange.start, currentRange.end) === value &&
+                            destinationRange.start === start &&
                             destinationText.slice(destinationRange.start, destinationRange.end) === value)
                             await destination.remove();
                     }
@@ -391,7 +402,7 @@ Object.assign(elementEditorPrototype, {
         else
             await submitUpdate(this, { start: range.start, length: start - range.start,
                 value: source.slice(range.end, start) + value });
-        return element;
+        return insertedNode();
     },
     /** Append an element through the existing adjacent insertion API. */
     appendChild(element) {
