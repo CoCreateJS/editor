@@ -424,6 +424,21 @@ Object.assign(elementEditorPrototype, {
             detail.kind !== "element")
             throw new DOMException("Node must be an authored child element.", "NotFoundError");
         if (element === child) return child;
+        if (element?.nodeType !== 1)
+            throw new TypeError("Adjacent element insertion requires an Element.");
+        if (!getEditorForNode(element)) {
+            if (this.liveNode && element.contains(this.liveNode))
+                throw new DOMException("Cannot insert an element into itself or its descendant.", "HierarchyRequestError");
+            const range = detail.getOuterRange();
+            if (!range) throw new Error("No source range exists for the replaced element.");
+            await submitUpdate(this, {
+                start: range.start,
+                length: range.end - range.start,
+                value: element.outerHTML
+            });
+            element.remove();
+            return child;
+        }
         await this.insertBefore(element, child);
         await this.removeChild(child);
         return child;
