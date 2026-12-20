@@ -313,10 +313,22 @@ Object.assign(elementEditorPrototype, {
             ? this.liveNode?.parentNode : this.liveNode;
         if (liveParent && element.contains(liveParent))
             throw new DOMException("Cannot insert an element into itself or its descendant.", "HierarchyRequestError");
+        const start = point.editor.getStart() + point.offset;
+        const collection = collectionsByEditor.get(this);
+        const insertedNode = value => {
+            const inserted = findEditorAt(collection, start);
+            if (inserted?.kind !== "element" || inserted.getStart() !== start ||
+                inserted.tag !== element.localName || !inserted.liveNode ||
+                this.element.editor.getSource().slice(start, start + value.length) !== value)
+                throw new Error("Cannot resolve the inserted live element.");
+            return inserted.liveNode;
+        };
         if (!detail) {
-            await point.editor.updateText({ start: point.offset, length: 0, value: element.outerHTML });
-            element.remove();
-            return element;
+            const value = element.outerHTML;
+            await point.editor.updateText({ start: point.offset, length: 0, value });
+            const node = insertedNode(value);
+            if (node !== element) element.remove();
+            return node;
         }
         const root = detail.element?.editor;
         const range = detail.getOuterRange?.();
@@ -327,11 +339,11 @@ Object.assign(elementEditorPrototype, {
         const value = source.slice(range.start, range.end);
         if (detail.element !== this.element) {
             await point.editor.updateText({ start: point.offset, length: 0, value });
+            const node = insertedNode(value);
             await detail.remove();
-            return element;
+            return node;
         }
 
-        const start = point.editor.getStart() + point.offset;
         if (start >= range.start && start <= range.end) return element;
         if (start < range.start)
             await submitUpdate(this, { start, length: range.end - start,
