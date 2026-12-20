@@ -303,6 +303,16 @@ Object.assign(elementEditorPrototype, {
         if (!point) throw new Error("No source insertion point exists at this position.");
 
         const detail = getEditorForNode(element);
+        const parent = position === "beforebegin" || position === "afterend"
+            ? this.parentNode : this;
+        for (let ancestor = parent; ancestor; ancestor = ancestor.parentNode) {
+            if (detail && ancestor === detail)
+                throw new DOMException("Cannot insert an element into itself or its descendant.", "HierarchyRequestError");
+        }
+        const liveParent = position === "beforebegin" || position === "afterend"
+            ? this.liveNode?.parentNode : this.liveNode;
+        if (liveParent && element.contains(liveParent))
+            throw new DOMException("Cannot insert an element into itself or its descendant.", "HierarchyRequestError");
         if (!detail) {
             await point.editor.updateText({ start: point.offset, length: 0, value: element.outerHTML });
             element.remove();
