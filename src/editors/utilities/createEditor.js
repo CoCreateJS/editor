@@ -640,8 +640,6 @@ export function findEditorsInRange(details, start, end = start) {
     if (!Array.isArray(details)) throw new TypeError("Editors must be an array.");
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start)
         throw new RangeError("Expected a valid half-open source range.");
-    if (end > getEditorsLength(details))
-        throw new RangeError("Range extends past the editor collection.");
 
     const matches = [];
     let cursor = 0;
@@ -653,8 +651,10 @@ export function findEditorsInRange(details, start, end = start) {
             : cursor < end && start < next;
         if (intersects) matches.push({ detail, index, start: cursor, end: next });
         cursor = next;
-        if (cursor >= end && start !== end) break;
+        if (cursor >= end && start !== end) return matches;
     }
+    if (end > cursor)
+        throw new RangeError("Range extends past the editor collection.");
     return matches;
 }
 
