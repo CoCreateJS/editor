@@ -687,21 +687,6 @@ export function createEditor(data, collection, { dom = data?.dom === true } = {}
     return editor;
 }
 
-/** Create an ordered collection with a record-construction method. */
-export function createEditorCollection({ element = null, dom = false } = {}) {
-    const details = [];
-    return {
-        details,
-        dom,
-        add(data) {
-            return createEditor({ ...data, element: data.element || element }, details, { dom });
-        },
-        toArray() {
-            return details;
-        }
-    };
-}
-
 /** Convert plain parser records into editor-owned details only when needed. */
 export function createEditorsFromRecords(records, element = null, { dom = false } = {}) {
     if (!Array.isArray(records)) throw new TypeError("Parser records must be an array.");
