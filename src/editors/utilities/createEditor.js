@@ -191,6 +191,14 @@ Object.assign(editorPrototype, {
     }
 });
 
+async function insertItems(editor, position, items) {
+    if (position === "afterbegin" || position === "afterend") items.reverse();
+    for (const item of items) {
+        if (item?.nodeType === 1) await editor.insertAdjacentElement(position, item);
+        else await editor.insertAdjacentText(position, item);
+    }
+}
+
 Object.assign(elementEditorPrototype, {
     /** Remove the complete element source range through the editor update API. */
     remove() {
@@ -443,31 +451,17 @@ Object.assign(elementEditorPrototype, {
         return child;
     },
     /** Insert elements or literal strings using the adjacent insertion methods. */
-    async append(...items) {
-        for (const item of items) {
-            if (item?.nodeType === 1) await this.insertAdjacentElement("beforeend", item);
-            else await this.insertAdjacentText("beforeend", item);
-        }
+    append(...items) {
+        return insertItems(this, "beforeend", items);
     },
-    async prepend(...items) {
-        for (let index = items.length - 1; index >= 0; index--) {
-            const item = items[index];
-            if (item?.nodeType === 1) await this.insertAdjacentElement("afterbegin", item);
-            else await this.insertAdjacentText("afterbegin", item);
-        }
+    prepend(...items) {
+        return insertItems(this, "afterbegin", items);
     },
-    async before(...items) {
-        for (const item of items) {
-            if (item?.nodeType === 1) await this.insertAdjacentElement("beforebegin", item);
-            else await this.insertAdjacentText("beforebegin", item);
-        }
+    before(...items) {
+        return insertItems(this, "beforebegin", items);
     },
-    async after(...items) {
-        for (let index = items.length - 1; index >= 0; index--) {
-            const item = items[index];
-            if (item?.nodeType === 1) await this.insertAdjacentElement("afterend", item);
-            else await this.insertAdjacentText("afterend", item);
-        }
+    after(...items) {
+        return insertItems(this, "afterend", items);
     },
     /** Replace this element using the existing adjacent insertion and removal API. */
     async replaceWith(...items) {
