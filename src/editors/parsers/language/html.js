@@ -127,6 +127,6 @@ export default function* htmlTokens(source) {
     }
 }
 
-export function parseCode(source, editor = null) {
-    return createLanguageDetails(source, "html", htmlTokens(source), editor);
+export function parseCode(source) {
+    return createLanguageDetails(source, "html", htmlTokens(source));
 }

@@ -44,8 +44,8 @@ const rules = [
     { name: "punctuation", pattern: /[{}()[\],;:]/y }
 ];
 
-export function parseCode(source, editor = null) {
-    return createLanguageDetails(source, "css", rules, editor);
+export function parseCode(source) {
+    return createLanguageDetails(source, "css", rules);
 }
 
 export default rules;

@@ -72,6 +72,6 @@ export default function* jsonTokens(source) {
     }
 }
 
-export function parseCode(source, editor = null) {
-    return createLanguageDetails(source, "json", jsonTokens(source), editor);
+export function parseCode(source) {
+    return createLanguageDetails(source, "json", jsonTokens(source));
 }
