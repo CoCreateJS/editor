@@ -81,13 +81,16 @@ function submitUpdate(editor, update) {
     return root.updateText(update);
 }
 
-function attributeEditor(elementEditor, name, nativeAttribute) {
+function attributeElement(elementEditor, name) {
     if (typeof name !== "string" || !validAttributeName.test(name))
         throw new TypeError("Attribute operations require a valid HTML attribute name.");
     const liveElement = elementEditor.liveNode;
     if (!liveElement || typeof liveElement.getAttributeNode !== "function")
         throw new Error("Element detail is not attached to a live DOM element.");
-    const attribute = nativeAttribute || liveElement.getAttributeNode(name);
+    return liveElement;
+}
+
+function attributeEditor(elementEditor, attribute) {
     if (!attribute) return null;
 
     let editor = getEditorForNode(attribute);
@@ -530,7 +533,7 @@ Object.assign(elementEditorPrototype, {
     },
     /** Return the matching attribute editor, or null when the attribute is absent. */
     getAttribute(name) {
-        return attributeEditor(this, name);
+        return attributeEditor(this, attributeElement(this, name).getAttributeNode(name));
     },
     /** Return this element's source-backed attribute details in source order. */
     getAttributes() {
@@ -540,14 +543,11 @@ Object.assign(elementEditorPrototype, {
     },
     setAttribute(name, value) {
         if (value == null) return this.removeAttribute(name);
-        if (typeof name !== "string" || !validAttributeName.test(name))
-            throw new TypeError("Attribute operations require a valid HTML attribute name.");
-        if (!this.liveNode || typeof this.liveNode.getAttributeNode !== "function")
-            throw new Error("Element detail is not attached to a live DOM element.");
+        const liveElement = attributeElement(this, name);
         const text = String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-        const nativeAttribute = this.liveNode?.getAttributeNode(name);
+        const nativeAttribute = liveElement.getAttributeNode(name);
         if (nativeAttribute) {
-            const editor = attributeEditor(this, name, nativeAttribute);
+            const editor = attributeEditor(this, nativeAttribute);
             if (!editor) throw new Error(`No editor is attached to attribute "${name}".`);
             return editor.setValue(`${nativeAttribute.name}="${text}"`);
         }
@@ -558,13 +558,9 @@ Object.assign(elementEditorPrototype, {
         });
     },
     removeAttribute(name) {
-        if (typeof name !== "string" || !validAttributeName.test(name))
-            throw new TypeError("Attribute operations require a valid HTML attribute name.");
-        if (!this.liveNode || typeof this.liveNode.getAttributeNode !== "function")
-            throw new Error("Element detail is not attached to a live DOM element.");
-        const nativeAttribute = this.liveNode?.getAttributeNode(name);
+        const nativeAttribute = attributeElement(this, name).getAttributeNode(name);
         if (!nativeAttribute) return;
-        const editor = attributeEditor(this, name, nativeAttribute);
+        const editor = attributeEditor(this, nativeAttribute);
         if (!editor) throw new Error(`No editor is attached to attribute "${name}".`);
         const collection = collectionsByEditor.get(this);
         const matching = collection?.filter(item => item.kind === "attribute" &&
