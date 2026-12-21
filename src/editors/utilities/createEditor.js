@@ -54,6 +54,17 @@ function styleDeclarations(source) {
     return parts;
 }
 
+function validateStyleEditor(editor) {
+    if (editor.kind !== "attribute" || editor.name?.toLowerCase() !== "style")
+        throw new TypeError("Style operations are available on style attribute editors.");
+}
+
+function normalizeStyleProperty(property) {
+    if (typeof property !== "string" || !validStyleProperty.test(property.trim()))
+        throw new TypeError("A valid CSS property name is required.");
+    return property.trim();
+}
+
 function styleValueRange(attributeSource) {
     const match = /^(\s*style\s*=\s*)(["'])([\s\S]*?)\2(\s*)$/i.exec(attributeSource);
     if (match) return { start: match[1].length + 1, end: match[1].length + 1 + match[3].length };
@@ -125,8 +136,7 @@ Object.assign(editorPrototype, {
         return this.updateText({ start: 0, length: this.length, value });
     },
     getStyles() {
-        if (this.kind !== "attribute" || this.name?.toLowerCase() !== "style")
-            throw new TypeError("Style operations are available on style attribute editors.");
+        validateStyleEditor(this);
         const range = styleValueRange(this.value);
         const source = this.value.slice(range.start, range.end);
         return styleDeclarations(source).filter(item => item.property).map(item => ({
@@ -135,18 +145,16 @@ Object.assign(editorPrototype, {
         }));
     },
     setStyle(property, value) {
-        if (this.kind !== "attribute" || this.name?.toLowerCase() !== "style")
-            throw new TypeError("Style operations are available on style attribute editors.");
-        if (typeof property !== "string" || !validStyleProperty.test(property.trim()))
-            throw new TypeError("A valid CSS property name is required.");
+        validateStyleEditor(this);
+        property = normalizeStyleProperty(property);
         if (value == null) return this.removeStyle(property);
         if (typeof value !== "string" && typeof value !== "number")
             throw new TypeError("A CSS property value must be a string or number.");
         const range = styleValueRange(this.value), source = this.value.slice(range.start, range.end);
-        const declarations = styleDeclarations(source);
-        const existing = declarations.filter(item => item.property.toLowerCase() === property.trim().toLowerCase());
-        if (existing.length) {
-            const item = existing.at(-1), raw = source.slice(item.colon + 1, item.end);
+        const name = property.toLowerCase();
+        const item = styleDeclarations(source).findLast(item => item.property.toLowerCase() === name);
+        if (item) {
+            const raw = source.slice(item.colon + 1, item.end);
             const leadingLength = /^\s*/.exec(raw)[0].length;
             const importantStart = /\s*!important\s*$/i.exec(raw)?.index ?? raw.length;
             let valueStart = item.colon + 1 + leadingLength;
@@ -157,17 +165,15 @@ Object.assign(editorPrototype, {
         }
 
         const separator = source.trim() ? (source.trimEnd().endsWith(";") ? " " : "; ") : "";
-        const insertion = `${separator}${property.trim()}: ${String(value)}`;
+        const insertion = `${separator}${property}: ${String(value)}`;
         return this.updateText({ start: range.end, length: 0, value: insertion });
     },
     async removeStyle(property) {
-        if (this.kind !== "attribute" || this.name?.toLowerCase() !== "style")
-            throw new TypeError("Style operations are available on style attribute editors.");
-        if (typeof property !== "string" || !validStyleProperty.test(property.trim()))
-            throw new TypeError("A valid CSS property name is required.");
+        validateStyleEditor(this);
+        property = normalizeStyleProperty(property);
         const range = styleValueRange(this.value), source = this.value.slice(range.start, range.end);
-        const declarations = styleDeclarations(source).filter(item =>
-            item.property.toLowerCase() === property.trim().toLowerCase());
+        const name = property.toLowerCase();
+        const declarations = styleDeclarations(source).filter(item => item.property.toLowerCase() === name);
         if (!declarations.length) return;
         let result;
         for (const item of declarations.reverse()) {
