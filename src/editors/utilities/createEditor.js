@@ -155,8 +155,10 @@ Object.assign(editorPrototype, {
             throw new TypeError("A CSS property value must be a string or number.");
         const range = styleValueRange(this.value), source = this.value.slice(range.start, range.end);
         const name = property.toLowerCase();
-        const item = styleDeclarations(source).findLast(item => item.property.toLowerCase() === name);
-        if (item) {
+        const declarations = styleDeclarations(source);
+        for (let index = declarations.length - 1; index >= 0; index--) {
+            const item = declarations[index];
+            if (item.property.toLowerCase() !== name) continue;
             const raw = source.slice(item.colon + 1, item.end);
             const leadingLength = /^\s*/.exec(raw)[0].length;
             const importantStart = /\s*!important\s*$/i.exec(raw)?.index ?? raw.length;
