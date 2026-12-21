@@ -66,9 +66,7 @@ function addPlainSource(collection, source, start, end, language) {
 function addToken(collection, source, token, language) {
     const contentStart = token.contentStart ?? token.start;
     const contentEnd = token.contentEnd ?? token.end;
-    if (!Number.isInteger(token.start) || !Number.isInteger(token.end) ||
-        !Number.isInteger(contentStart) || !Number.isInteger(contentEnd) ||
-        token.start < 0 || token.end < token.start || token.end > source.length ||
+    if (!Number.isInteger(contentStart) || !Number.isInteger(contentEnd) ||
         contentStart < token.start || contentEnd < contentStart || contentEnd > token.end)
         throw new RangeError(`Invalid ${language} token range.`);
 
