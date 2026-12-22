@@ -190,10 +190,8 @@ export function initElement(element, { force = false } = {}) {
     const loading = (async () => {
         const initialSource = editorSource(await readSource(element));
         if (element.editor.loading !== loading) return;
-        if (element.tagName !== "INPUT" && element.tagName !== "TEXTAREA" &&
-            element.tagName !== "SELECT") {
-            element.value = setterBinding?.pendingValue ?? initialSource;
-        }
+        const nativeValue = element.tagName === "INPUT" || element.tagName === "TEXTAREA" || element.tagName === "SELECT";
+        if (!nativeValue) element.value = setterBinding?.pendingValue ?? initialSource;
         const crdtEnabled = element.getAttribute("crdt") === "true";
         let source;
         let hasCRDTValue = false;
@@ -208,16 +206,15 @@ export function initElement(element, { force = false } = {}) {
                 : data;
             const response = await engine.getText({ ...localSeed, element });
             if (element.editor.loading !== loading) return;
-            hasCRDTValue = response !== undefined && response !== null;
-            source = response ?? fallback;
-            source = editorSource(source);
+            hasCRDTValue = response != null;
+            source = editorSource(response ?? fallback);
         } else {
             clearCRDTAPI(element);
             source = setterBinding?.pendingValue ?? initialSource;
         }
         let details = await editorCore.initEditor(element, { force, source });
         if (element.editor.loading !== loading) return;
-        if (setterBinding?.pendingValue !== undefined && (!crdtEnabled || !hasCRDTValue)) {
+        if (setterBinding?.pendingValue !== undefined && !hasCRDTValue) {
             const pendingSource = setterBinding.pendingValue;
             const renderedSource = element.editor.getSource?.();
             if (typeof renderedSource === "string" && renderedSource !== pendingSource &&
@@ -234,8 +231,7 @@ export function initElement(element, { force = false } = {}) {
         if (setterBinding) setterBinding.pendingValue = undefined;
         element.editor.initialized = true;
         if (typeof element.setValue === "function") await element.setValue(source);
-        else if (element.tagName !== "INPUT" && element.tagName !== "TEXTAREA" &&
-            element.tagName !== "SELECT") element.value = source;
+        else if (!nativeValue) element.value = source;
         if (element.editor.loading !== loading) return;
         emit(element, "editor-ready", { details, mode: element.getAttribute("editor") || "text" });
         return details;
