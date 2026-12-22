@@ -33,6 +33,7 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
     let selectionBeforeInput = null;
     let selectionBeforeComposition = null;
     let composing = false;
+    let inputQueue = Promise.resolve();
     const controller = new AbortController();
     const options = { signal: controller.signal };
 
@@ -53,10 +54,9 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
         selectionBeforeInput = mapSelection ? readSelection(event) : null;
         return Promise.resolve(selectionBeforeInput).then(selection => keyDown?.(event, selection));
     };
-    const input = async (event, sourceSelection = selectionBeforeInput) => {
-        if (composing) return;
+    const applyInput = async (event, sourceSelection, next) => {
         sourceSelection = await sourceSelection;
-        const next = String(await read(event, sourceSelection) ?? "");
+        next = String(await next ?? "");
         if (next === previous) return;
         const deletedLength = previous.length - next.length;
         if (deletedLength > 0 && sourceSelection && sourceSelection.start === sourceSelection.end) {
@@ -67,7 +67,6 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
         }
         const change = textChange(previous, next, sourceSelection);
         previous = next;
-        selectionBeforeInput = null;
         let update;
         try {
             update = onUpdate({ ...change, string: next });
@@ -77,11 +76,20 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
             }));
             return;
         }
-        Promise.resolve(update).then(async () => onSelection?.(await readSelection())).catch(error => {
+        await Promise.resolve(update).then(async () => onSelection?.(await readSelection())).catch(error => {
             element.dispatchEvent(new CustomEvent("editor-error", {
                 bubbles: true, detail: { error }
             }));
         });
+    };
+    const input = (event, sourceSelection = selectionBeforeInput) => {
+        if (composing) return;
+        selectionBeforeInput = null;
+        // Start capturing the input before another browser event changes the surface.
+        const captured = Promise.resolve(sourceSelection).then(selection => read(event, selection));
+        captured.catch(() => {});
+        inputQueue = inputQueue.then(() => applyInput(event, sourceSelection, captured)).catch(reportError);
+        return inputQueue;
     };
     const selection = async () => onSelection?.(await readSelection());
     element.addEventListener("keydown", handle(keydown), options);
