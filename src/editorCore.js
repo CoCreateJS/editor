@@ -110,11 +110,11 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
                     ? (module.readInputSource?.(element, event, selection) ?? module.getSource?.(element, event, selection)) ?? readSource(element, false)
                     : readSource(element, false)),
                 mapSelection: mode === "text" || !!module.getSelection,
-                getSelection: event => module.getSelection?.(element, event?.getTargetRanges?.()[0]) ?? getSelection(element),
+                getSelection: async event => (await module.getSelection?.(element, event?.getTargetRanges?.()[0])) ?? getSelection(element),
                 clearSelection: () => module.clearSelection?.(element),
                 beforeInput: (event, selection) => module.beforeInput?.(element, event, selection),
                 keyDown: (event, selection) => module.keyDown?.(element, event, selection),
-                onUpdate: change => {
+                onUpdate: async change => {
                     const submit = options.updateText || updateText || element.editor?.updateText;
                     if (typeof submit !== "function") {
                         const previous = state.source;
@@ -125,7 +125,7 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
                         dispatch(element, "editor-source-change", { before: previous, value: source });
                         return result;
                     }
-                    const pending = module.getSelection && { ...change, selection: module.getSelection(element) };
+                    const pending = module.getSelection && { ...change, selection: await module.getSelection(element) };
                     if (pending) state.pending.push(pending);
                     try {
                         return Promise.resolve(submit({ element, start: change.start, length: change.length, value: change.value }))
@@ -140,10 +140,10 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
                         throw error;
                     }
                 },
-                onSelection: selection => {
+                onSelection: async selection => {
                     if (selection && module.setSelection &&
                         !inputElement.ownerDocument?.getSelection()?.rangeCount)
-                        module.setSelection(element, selection);
+                        await module.setSelection(element, selection);
                     events.emit("selection-change", { element, selection });
                     if (selection && element.editor?.updateSelection &&
                         (Number.isInteger(selection.anchor ?? selection.start)) &&
@@ -186,7 +186,7 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
             const pending = state?.pending[0];
             const echo = pending && pending.start === update.start && pending.value === update.value &&
                 pending.length === (update.length ?? update.end - update.start) ? state.pending.shift() : null;
-            const selection = echo?.selection || state?.module?.getSelection?.(element);
+            const selection = echo?.selection || await state?.module?.getSelection?.(element);
             let result;
             if (state.mode === "text") result = state.module.updateEditor(element, update, state.source);
             else {
@@ -204,7 +204,7 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
                     const length = update.length ?? update.end - update.start;
                     const next = update.local || echo ? selection : Object.fromEntries(
                         Object.entries(selection).map(([key, offset]) => [key, mapOffset(offset, update.start, length, update.value.length)]));
-                    state.module.setSelection(element, next);
+                    await state.module.setSelection(element, next);
                 }
             }
             const output = state.mode === "text" ? result :
