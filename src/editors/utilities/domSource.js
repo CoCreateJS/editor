@@ -207,7 +207,7 @@ function endOf(detail, details) {
     return end;
 }
 
-export function getDOMSelection(element, range) {
+export async function getDOMSelection(element, range) {
     const root = liveRoot(element);
     const state = states.get(element), native = root?.ownerDocument?.getSelection();
     if (!state || !native) return null;
@@ -215,11 +215,11 @@ export function getDOMSelection(element, range) {
     if (!root.contains(native.anchorNode) || !root.contains(native.focusNode)) return null;
     const collapsed = !range || (range.startContainer === range.endContainer && range.startOffset === range.endOffset);
     if (collapsed && state.selection && matches(state.selection.points, fingerprint(native))) return state.selection.source;
-    const point = (node, offset) => {
+    const point = async (node, offset) => {
         const next = node.childNodes[offset], previous = node.childNodes[offset - 1];
         const placeholder = previous?.hasAttribute?.(breakPlaceholder) ? previous
             : next?.hasAttribute?.(breakPlaceholder) ? next : null;
-        if (placeholder) return Number(placeholder.getAttribute(breakPlaceholder));
+        if (placeholder) return Number(await placeholder.getAttributeAsync(breakPlaceholder));
         const detail = getEditorForNode(node);
         if (node.nodeType === 3 && state.details.includes(detail)) return detail.getStart() + localText(detail).offset(offset);
         const nextDetail = getEditorForNode(next), previousDetail = getEditorForNode(previous);
@@ -231,12 +231,12 @@ export function getDOMSelection(element, range) {
         }
         return offset ? sourceOf(state.details).length : 0;
     };
-    const anchor = range ? point(range.startContainer, range.startOffset) : point(native.anchorNode, native.anchorOffset);
-    const head = range ? point(range.endContainer, range.endOffset) : point(native.focusNode, native.focusOffset);
+    const anchor = range ? await point(range.startContainer, range.startOffset) : await point(native.anchorNode, native.anchorOffset);
+    const head = range ? await point(range.endContainer, range.endOffset) : await point(native.focusNode, native.focusOffset);
     return { start: Math.min(anchor, head), end: Math.max(anchor, head), anchor, head };
 }
 
-export function setDOMSelection(element, source) {
+export async function setDOMSelection(element, source) {
     const root = liveRoot(element);
     const state = states.get(element), native = root?.ownerDocument?.getSelection();
     if (!state || !native) return false;
@@ -251,11 +251,11 @@ export function setDOMSelection(element, source) {
             return true;
         }
     }
-    const point = offset => {
+    const point = async offset => {
         const terminal = root.lastChild;
         if (offset === sourceOf(state.details).length &&
             terminal?.hasAttribute?.(breakPlaceholder) &&
-            Number(terminal.getAttribute(breakPlaceholder)) === offset)
+            Number(await terminal.getAttributeAsync(breakPlaceholder)) === offset)
             return [root, root.childNodes.length];
         let position = 0, previous = null, empty = null;
         for (const detail of state.details) {
@@ -283,8 +283,8 @@ export function setDOMSelection(element, source) {
         }
         return empty ? [empty, 0] : previous || [root, 0];
     };
-    const [anchor, anchorOffset] = point(source.anchor ?? source.start);
-    const [focus, focusOffset] = point(source.head ?? source.end);
+    const [anchor, anchorOffset] = await point(source.anchor ?? source.start);
+    const [focus, focusOffset] = await point(source.head ?? source.end);
     native.setBaseAndExtent(anchor, anchorOffset, focus, focusOffset);
     remember(element, source);
     return true;
