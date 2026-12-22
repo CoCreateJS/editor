@@ -154,10 +154,16 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
         if (!update || typeof update !== "object")
             throw new TypeError("A CRDT update object is required.");
         const explicit = update.elements ? [...update.elements] : [];
-        const targets = explicit.length ? explicit : [...activeEditors.keys()].filter(element =>
-            (!update.array || element.getAttribute?.("array") === update.array) &&
-            (!update.object || element.getAttribute?.("object") === update.object) &&
-            (!update.key || element.getAttribute?.("key") === update.key));
+        const targets = explicit;
+        if (!targets.length) {
+            for (const [element, state] of [...activeEditors]) {
+                if ((!update.array || await element.getAttributeAsync?.("array") === update.array) &&
+                    (!update.object || await element.getAttributeAsync?.("object") === update.object) &&
+                    (!update.key || await element.getAttributeAsync?.("key") === update.key) &&
+                    activeEditors.get(element) === state)
+                    targets.push(element);
+            }
+        }
         const results = [];
         for (const element of targets) {
             const state = activeEditors.get(element);
