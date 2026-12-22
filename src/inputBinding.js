@@ -136,11 +136,20 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
         ? await target?.getAttributeAsync?.(name) ?? ""
         : mode === "element" ? readElementTag(target) : detail?.value || "";
 
+    let controlQueue = Promise.resolve();
     const syncControl = async value => {
         if (!control) return;
-        syncingControl = true;
-        try { await input.setValue(value); }
-        finally { syncingControl = false; }
+        const targetGeneration = generation;
+        const writeGeneration = controlGeneration;
+        const pending = controlQueue.then(async () => {
+            if (controller.signal.aborted || targetGeneration !== generation ||
+                writeGeneration !== controlGeneration) return;
+            syncingControl = true;
+            try { await input.setValue(value); }
+            finally { syncingControl = false; }
+        });
+        controlQueue = pending.catch(() => {});
+        await pending;
     };
 
     let generation = 0;
