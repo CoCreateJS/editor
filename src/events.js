@@ -38,15 +38,16 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
 
     const beforeinput = event => {
         selectionBeforeInput = mapSelection ? readSelection(event) : null;
-        beforeInput?.(event, selectionBeforeInput);
+        return Promise.resolve(selectionBeforeInput).then(selection => beforeInput?.(event, selection));
     };
     const keydown = event => {
         selectionBeforeInput = mapSelection ? readSelection(event) : null;
-        keyDown?.(event, selectionBeforeInput);
+        return Promise.resolve(selectionBeforeInput).then(selection => keyDown?.(event, selection));
     };
-    const input = (event, sourceSelection = selectionBeforeInput) => {
+    const input = async (event, sourceSelection = selectionBeforeInput) => {
         if (composing) return;
-        const next = String(read(event, sourceSelection) ?? "");
+        sourceSelection = await sourceSelection;
+        const next = String(await read(event, sourceSelection) ?? "");
         if (next === previous) return;
         const deletedLength = previous.length - next.length;
         if (deletedLength > 0 && sourceSelection && sourceSelection.start === sourceSelection.end) {
@@ -67,16 +68,16 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
             }));
             return;
         }
-        Promise.resolve(update).then(() => onSelection?.(readSelection())).catch(error => {
+        Promise.resolve(update).then(async () => onSelection?.(await readSelection())).catch(error => {
             element.dispatchEvent(new CustomEvent("editor-error", {
                 bubbles: true, detail: { error }
             }));
         });
     };
-    const selection = () => onSelection?.(readSelection());
+    const selection = async () => onSelection?.(await readSelection());
     element.addEventListener("keydown", keydown, options);
     element.addEventListener("beforeinput", beforeinput, options);
-    element.addEventListener("input", input, options);
+    element.addEventListener("input", event => input(event), options);
     element.addEventListener("compositionstart", () => {
         composing = true;
         selectionBeforeComposition = mapSelection ? readSelection() : null;
