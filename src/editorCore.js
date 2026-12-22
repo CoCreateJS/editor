@@ -4,10 +4,10 @@ import { updateStoredEditorDetails, getStoredEditorDetails, deleteStoredEditorDe
     parseAndStoreEditorDetails, parseAndStoreMarkdownDetails,
     parseAndStoreCodeDetails, loadEditor, updateEditorDetails } from "./editors/index.js";
 
-function readSource(element, mode) {
+function readSource(element, external = true) {
     if (typeof element.editor?.getSource === "function") return element.editor.getSource();
     if (typeof element.value === "string") return element.value;
-    if (typeof element.getValue === "function") return element.getValue();
+    if (external && typeof element.getValue === "function") return element.getValue();
     if (element.tagName === "IFRAME")
         return element.contentDocument?.documentElement?.outerHTML || "";
     return element.textContent || "";
@@ -45,20 +45,24 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
         if (current && !options.force && current.mode === mode && current.language === language)
             return current.ready;
         current?.input?.disconnect?.();
-        const source = String(options.source ?? readSource(element, mode));
+        const initialSource = options.source ?? readSource(element);
         current?.module?.destroyEditor?.(element);
         if (current?.localUpdateText && element.editor?.updateText === current.localUpdateText)
             delete element.editor.updateText;
         if (mode === "text") deleteStoredEditorDetails(element);
         const modulePromise = loadEditor(mode);
-        const detailsPromise = mode === "dom" ? parseAndStoreEditorDetails(element, source)
-            : mode === "markdown" ? parseAndStoreMarkdownDetails(element, source)
-                : mode === "code" ? parseAndStoreCodeDetails(element, source, language)
-                    : undefined;
-
-        const state = { element, mode, language, source, details: null, input: null, ready: null, module: null, pending: [] };
+        const state = { element, mode, language, source: null, details: null, input: null, ready: null, module: null, pending: [] };
         activeEditors.set(element, state);
-        state.ready = Promise.all([modulePromise, detailsPromise]).then(([module, details]) => {
+        state.ready = (async () => {
+            const source = String(initialSource && typeof initialSource.then === "function"
+                ? await initialSource : initialSource);
+            if (activeEditors.get(element) !== state) return;
+            state.source = source;
+            const detailsPromise = mode === "dom" ? parseAndStoreEditorDetails(element, source)
+                : mode === "markdown" ? parseAndStoreMarkdownDetails(element, source)
+                    : mode === "code" ? parseAndStoreCodeDetails(element, source, language)
+                        : undefined;
+            const [module, details] = await Promise.all([modulePromise, detailsPromise]);
             if (activeEditors.get(element) !== state) return details;
             state.module = module;
             state.details = details;
@@ -87,8 +91,8 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
             const inputElement = module.getInputElement?.(element) || element;
             state.input = bindEditorInput(inputElement, {
                 readValue: options.readValue || ((event, selection) => element.ownerDocument
-                    ? (module.readInputSource?.(element, event, selection) ?? module.getSource?.(element, event, selection)) ?? readSource(element, mode)
-                    : readSource(element, mode)),
+                    ? (module.readInputSource?.(element, event, selection) ?? module.getSource?.(element, event, selection)) ?? readSource(element, false)
+                    : readSource(element, false)),
                 mapSelection: mode === "text" || !!module.getSelection,
                 getSelection: event => module.getSelection?.(element, event?.getTargetRanges?.()[0]) ?? getSelection(element),
                 clearSelection: () => module.clearSelection?.(element),
@@ -138,6 +142,9 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
             state.input.setValue(source);
             events.emit("editor-init", { element, mode, language, details });
             return details;
+        })().catch(error => {
+            if (activeEditors.get(element) === state) activeEditors.delete(element);
+            throw error;
         });
         return state.ready;
     }
