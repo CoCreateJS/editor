@@ -75,7 +75,8 @@ export function beforeInput(element, event, selection) {
     const value = isParagraph ? "\n"
         : event.inputType === "insertText" && typeof event.data === "string" && /[\r\n]/.test(event.data)
             ? event.data.replace(/\r\n?/g, "\n") : null;
-    const range = selection || readSelection(element);
+    const range = Number.isInteger(selection?.start) && Number.isInteger(selection?.end)
+        ? selection : readSelection(element);
     if (!value || !range || !Number.isInteger(range.start) || !Number.isInteger(range.end)) return;
     event.preventDefault();
     // The regular input pipeline submits this source change to the CRDT, which
