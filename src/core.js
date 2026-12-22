@@ -65,11 +65,7 @@ function bindElementSetValue(element) {
             if (generation !== binding.generation) return;
             binding.pendingValue = source;
             binding.hasPending = true;
-            return (async () => {
-                const current = typeof this.getValue === "function" ? await this.getValue() : this.value;
-                if (generation !== binding.generation || !binding.hasPending) return;
-                binding.pendingValue = editorSource(current ?? source);
-            })();
+            return;
         }
 
         const current = this.editor?.getSource?.();
