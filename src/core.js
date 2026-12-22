@@ -95,9 +95,12 @@ function unbindElementSetValue(element) {
     elementSetValueBindings.delete(element);
 }
 
-function crdtOptions(element) {
-    return Object.fromEntries(["array", "object", "key", "realtime", "crud", "save",
-        "read", "namespace", "room"].map(name => [name, element.getAttribute(name) ?? undefined]));
+async function crdtOptions(element) {
+    const options = {};
+    for (const name of ["array", "object", "key", "realtime", "crud", "save",
+        "read", "namespace", "room"])
+        options[name] = await element.getAttributeAsync(name) ?? undefined;
+    return options;
 }
 
 function clearCRDTAPI(element) {
@@ -119,9 +122,9 @@ function attachCRDTAPI(element, engine) {
     for (const name of crdtMethods) {
         if (typeof engine[name] !== "function") continue;
         previous[name] = api[name];
-        installed[name] = data => {
+        installed[name] = async data => {
             return engine[name]({
-                ...(data || {}), ...crdtOptions(element), element
+                ...(data || {}), ...await crdtOptions(element), element
             });
         };
         api[name] = installed[name];
@@ -200,8 +203,9 @@ export function initElement(element, { force = false } = {}) {
             const engine = await loadCRDT();
             if (element.editor.loading !== loading) return;
             attachCRDTAPI(element, engine);
+            const data = await crdtOptions(element);
+            if (element.editor.loading !== loading) return;
             const fallback = setterBinding?.pendingValue ?? initialSource;
-            const data = crdtOptions(element);
             const localSeed = data.read === "false" && fallback
                 ? { ...data, read: "true", newObject: fallback }
                 : data;
