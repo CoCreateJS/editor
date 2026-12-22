@@ -5,6 +5,8 @@ import { queryElement, queryElements } from "@cocreate/utils/queryElements";
 
 const bindings = new WeakMap();
 const queryBindings = new WeakMap();
+const pendingInputs = new WeakMap();
+const pendingQueries = new WeakMap();
 const projectionSelector = "[editor-query], [editor-attribute], [editor-property]";
 
 function attributeRange(editor, part) {
@@ -97,15 +99,23 @@ async function findTarget(context, selector) {
 export async function initEditorInput(input, { context = input?.ownerDocument, query,
     target: initialTarget, attribute, part = "value" } = {}) {
     if (!input?.addEventListener) throw new TypeError("An input element is required.");
+    const request = {};
+    pendingInputs.set(input, request);
     const descriptor = typeof attribute === "string" ? { name: attribute } : attribute;
-    const name = descriptor?.name || input.getAttribute("editor-attribute") || editorAttribute(input);
-    const editorType = input.getAttribute("editor-type") || (name ? "attribute" : "text");
+    let name, editorType, property;
+    try {
+        name = descriptor?.name || await input.getAttributeAsync("editor-attribute") || editorAttribute(input);
+        editorType = await input.getAttributeAsync("editor-type") || (name ? "attribute" : "text");
+        part = descriptor?.part || await input.getAttributeAsync("editor-attribute-part") || part;
+        property = await input.getAttributeAsync("editor-property") || descriptor?.property || null;
+        query ||= await input.getAttributeAsync("editor-query");
+        if (pendingInputs.get(input) !== request) return;
+    } finally {
+        if (pendingInputs.get(input) === request) pendingInputs.delete(input);
+    }
     const control = isStateControl(input);
     const mode = editorType === "attribute" || (name && editorType !== "element") ? "attribute"
         : editorType === "element" ? "element" : "text";
-    part = descriptor?.part || input.getAttribute("editor-attribute-part") || part;
-    const property = input.getAttribute("editor-property") || descriptor?.property || null;
-    query ||= input.getAttribute("editor-query");
     if (mode === "attribute" && !name)
         throw new TypeError('Attribute controls require an editor.<name> attribute or editor-attribute.');
     if (mode === "attribute" && part !== "name" && part !== "value")
@@ -323,7 +333,14 @@ function clickedEditorSource(receiver, event) {
 /** Resolve an editor query or use the editor object already assigned by a renderer. */
 export async function initEditorQuery(receiver, { context = receiver?.ownerDocument, query } = {}) {
     if (!receiver?.addEventListener) throw new TypeError("An editor query receiver is required.");
-    query ??= receiver.getAttribute("editor-query");
+    const request = {};
+    pendingQueries.set(receiver, request);
+    try {
+        query ??= await receiver.getAttributeAsync("editor-query");
+        if (pendingQueries.get(receiver) !== request) return;
+    } finally {
+        if (pendingQueries.get(receiver) === request) pendingQueries.delete(receiver);
+    }
     if (typeof query === "string" && !query.trim()) query = "";
 
     const previousBinding = queryBindings.get(receiver);
@@ -464,8 +481,9 @@ export async function initEditorQuery(receiver, { context = receiver?.ownerDocum
 }
 
 export function uninitEditorQuery(receiver) {
+    const pending = pendingQueries.delete(receiver);
     const binding = queryBindings.get(receiver);
-    if (!binding) return false;
+    if (!binding) return pending;
     binding.disconnect();
     return true;
 }
@@ -478,8 +496,9 @@ export function refreshEditorQuery(receiver) {
 }
 
 export function uninitEditorInput(input) {
+    const pending = pendingInputs.delete(input);
     const binding = bindings.get(input);
-    if (!binding) return false;
+    if (!binding) return pending;
     binding.disconnect();
     return true;
 }
