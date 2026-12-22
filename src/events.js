@@ -45,13 +45,25 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
         catch (error) { reportError(error); }
     };
 
+    const captureSelection = event => {
+        if (!mapSelection) return null;
+        const captured = readSelection(event);
+        if (captured?.then) {
+            const pending = Promise.resolve(captured).then(selection => selection && { ...selection });
+            pending.catch(() => {});
+            return pending;
+        }
+        return captured && { ...captured };
+    };
     const beforeinput = event => {
-        selectionBeforeInput = mapSelection ? readSelection(event) : null;
+        selectionBeforeInput = captureSelection(event);
         // Cancellation must occur during native dispatch; input awaits the captured selection.
-        return beforeInput?.(event, selectionBeforeInput);
+        const result = beforeInput?.(event, selectionBeforeInput);
+        if (event.defaultPrevented) selectionBeforeInput = null;
+        return result;
     };
     const keydown = event => {
-        selectionBeforeInput = mapSelection ? readSelection(event) : null;
+        selectionBeforeInput = captureSelection(event);
         return Promise.resolve(selectionBeforeInput).then(selection => keyDown?.(event, selection));
     };
     const applyInput = async (event, sourceSelection, next) => {
@@ -97,7 +109,7 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
     element.addEventListener("input", handle(event => input(event)), options);
     element.addEventListener("compositionstart", () => {
         composing = true;
-        selectionBeforeComposition = mapSelection ? readSelection() : null;
+        selectionBeforeComposition = captureSelection();
     }, options);
     element.addEventListener("compositionend", event => {
         composing = false;
