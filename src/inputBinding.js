@@ -132,8 +132,8 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
     let writingMissingAttribute = false;
     let queuedAttributeValue = null;
 
-    const readTargetValue = () => mode === "attribute"
-        ? target?.getAttribute?.(name) ?? ""
+    const readTargetValue = async () => mode === "attribute"
+        ? await target?.getAttributeAsync?.(name) ?? ""
         : mode === "element" ? readElementTag(target) : detail?.value || "";
 
     const syncControl = value => {
@@ -145,6 +145,16 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
 
     let generation = 0;
     let controlGeneration = 0;
+    let syncGeneration = 0;
+    const refreshControl = async () => {
+        const current = ++syncGeneration;
+        const targetGeneration = generation;
+        const writeGeneration = controlGeneration;
+        const value = await readTargetValue();
+        if (!controller.signal.aborted && current === syncGeneration &&
+            targetGeneration === generation && writeGeneration === controlGeneration)
+            syncControl(value);
+    };
     const writeControl = () => {
         if (syncingControl || !target?.editor || !control) return;
         const currentTarget = target;
@@ -171,14 +181,15 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
     const resolve = async () => {
         const currentGeneration = ++generation;
         const nextTarget = initialTarget || await findTarget(context, query);
-        if (currentGeneration !== generation) return;
+        if (currentGeneration !== generation || controller.signal.aborted) return;
         target = nextTarget;
         detail = mode === "attribute" ? getAttributeEditor(target, name)
             : mode === "element" ? target?.editor : getTextEditor(target);
         const value = property ? readStyleProperty(detail, property)
             : mode === "attribute" ? readPart(detail, part)
             : mode === "element" ? readElementTag(target) : detail?.value || "";
-        if (control) syncControl(readTargetValue());
+        if (control) await refreshControl();
+        if (currentGeneration !== generation || controller.signal.aborted) return;
         if (!control && typeof input.value === "string") input.value = value;
         inputBinding?.setValue(value);
     };
@@ -239,7 +250,10 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
         if (event.target !== target && !event.target?.contains?.(target)) return;
         const current = mode === "element" ? target?.editor : getCurrentDetail();
         if (!current) {
-            if (control) syncControl("");
+            if (control) {
+                syncGeneration++;
+                syncControl("");
+            }
             if (!control && typeof input.value === "string") input.value = "";
             inputBinding?.setValue("");
             detail = null;
@@ -257,7 +271,7 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
         const nextRange = mode === "element" || property ? null : mode === "attribute" ? attributeRange(current, part)
             : { start: 0, end: current.length };
         const nextStart = nextRange ? current.getStart() + nextRange.start : 0;
-        if (control) syncControl(readTargetValue());
+        if (control) reportControlUpdate(input, refreshControl);
         if (!control && typeof input.value === "string" && input.value !== value) input.value = value;
         inputBinding?.setValue(value);
         if (!control && selection && update && Number.isInteger(oldStart) && nextRange) {
