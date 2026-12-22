@@ -23,7 +23,7 @@ before(async () => {
         if (pathname === '/stubs/observer.js')
             return response.end('export default { init(config) { window.observerConfigs = config; } };');
         if (pathname === '/stubs/queryElements.js')
-            return response.end('export function queryElements({ element, selector }) { return [...element.querySelectorAll(selector)]; }');
+            return response.end('export function queryElement({ element, selector }) { return element.querySelector(selector); } export function queryElements({ element, selector }) { return [...element.querySelectorAll(selector)]; }');
 
         const file = path.resolve(root, '.' + pathname);
         if (!file.startsWith(root + '/') || !fs.existsSync(file)) return response.writeHead(404).end();
@@ -33,7 +33,7 @@ before(async () => {
                 .replace('./events.js', '/stubs/events.js')
                 .replace('./selection.js', '/stubs/selection.js')
                 .replace('"@cocreate/observer"', '"/stubs/observer.js"')
-                .replace('"@cocreate/utils"', '"/stubs/queryElements.js"');
+                .replace('"@cocreate/utils/queryElements"', '"/stubs/queryElements.js"');
         }
         response.end(source);
     });
