@@ -56,13 +56,13 @@ function bindElementSetValue(element) {
     const ownDescriptor = Object.getOwnPropertyDescriptor(element, "setValue");
     const original = element.setValue;
     const binding = { ownDescriptor, setValue: null, pendingValue: undefined, generation: 0 };
-    const setValue = function (value, dispatch) {
-        if (value == null || value === "$false") return original.call(this, value, dispatch);
+    const setValue = async function (value, dispatch) {
+        if (value == null || value === "$false") return await original.call(this, value, dispatch);
 
         const source = editorSource(value);
         if (!this.editor?.initialized) {
             const generation = ++binding.generation;
-            original.call(this, source, dispatch);
+            await original.call(this, source, dispatch);
             if (generation !== binding.generation) return;
             binding.pendingValue = source;
             return;
@@ -74,11 +74,8 @@ function bindElementSetValue(element) {
             ? this.editor.updateText({ start: 0, length: current.length, value: source })
             : undefined;
 
-        if (update && typeof update.then === "function") {
-            return update.then(() => original.call(this, source, dispatch));
-        }
-        original.call(this, source, dispatch);
-        return update;
+        await update;
+        return await original.call(this, source, dispatch);
     };
 
     binding.setValue = setValue;
