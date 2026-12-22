@@ -126,6 +126,7 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
                         return result;
                     }
                     const pending = module.getSelection && { ...change, selection: await module.getSelection(element) };
+                    if (activeEditors.get(element) !== state) return;
                     if (pending) state.pending.push(pending);
                     try {
                         return Promise.resolve(submit({ element, start: change.start, length: change.length, value: change.value }))
@@ -144,6 +145,7 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
                     if (selection && module.setSelection &&
                         !inputElement.ownerDocument?.getSelection()?.rangeCount)
                         await module.setSelection(element, selection);
+                    if (activeEditors.get(element) !== state) return;
                     events.emit("selection-change", { element, selection });
                     if (selection && element.editor?.updateSelection &&
                         (Number.isInteger(selection.anchor ?? selection.start)) &&
@@ -187,8 +189,9 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
             const echo = pending && pending.start === update.start && pending.value === update.value &&
                 pending.length === (update.length ?? update.end - update.start) ? state.pending.shift() : null;
             const selection = echo?.selection || await state?.module?.getSelection?.(element);
+            if (activeEditors.get(element) !== state) continue;
             let result;
-            if (state.mode === "text") result = state.module.updateEditor(element, update, state.source);
+            if (state.mode === "text") result = await state.module.updateEditor(element, update, state.source);
             else {
                 result = updateStoredEditorDetails(element,
                     update.local || echo ? { ...update, local: true } : update,
@@ -207,6 +210,7 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
                     await state.module.setSelection(element, next);
                 }
             }
+            if (activeEditors.get(element) !== state) continue;
             const output = state.mode === "text" ? result :
                 { ...result, editorDetails: state.details || result.editorDetails };
             events.emit("editor-update", { element, update, result: output });
