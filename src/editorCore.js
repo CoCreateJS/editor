@@ -87,7 +87,7 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
             if (element.ownerDocument && module.getSource)
                 element.editor.getSource = () => module.getSource(element);
             if (typeof element.editor.updateText !== "function") {
-                state.localUpdateText = update => {
+                state.localUpdateText = async update => {
                     const start = update?.start;
                     const length = update?.length ?? (update?.end - start);
                     if (!Number.isInteger(start) || !Number.isInteger(length) ||
@@ -95,8 +95,9 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
                         throw new TypeError("Local editor updates require start, length, and a string value.");
                     const previous = state.source;
                     const source = previous.slice(0, start) + update.value + previous.slice(start + length);
-                    const result = receiveUpdate({ ...update, elements: [element], start, length,
+                    const result = await receiveUpdate({ ...update, elements: [element], start, length,
                         string: source, local: true });
+                    if (activeEditors.get(element) !== state) return result;
                     events.emit("text-update", { element, ...update, string: source });
                     dispatch(element, "editor-source-change", { before: previous, value: source });
                     return result;
@@ -119,7 +120,8 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
                         const previous = state.source;
                         const source = previous.slice(0, change.start) + change.value +
                             previous.slice(change.start + change.length);
-                        const result = receiveUpdate({ elements: [element], ...change, string: source, local: true });
+                        const result = await receiveUpdate({ elements: [element], ...change, string: source, local: true });
+                        if (activeEditors.get(element) !== state) return result;
                         events.emit("text-update", { element, ...change, string: source });
                         dispatch(element, "editor-source-change", { before: previous, value: source });
                         return result;
