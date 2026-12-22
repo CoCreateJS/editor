@@ -136,10 +136,10 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
         ? await target?.getAttributeAsync?.(name) ?? ""
         : mode === "element" ? readElementTag(target) : detail?.value || "";
 
-    const syncControl = value => {
+    const syncControl = async value => {
         if (!control) return;
         syncingControl = true;
-        try { input.setValue(value); }
+        try { await input.setValue(value); }
         finally { syncingControl = false; }
     };
 
@@ -153,7 +153,7 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
         const value = await readTargetValue();
         if (!controller.signal.aborted && current === syncGeneration &&
             targetGeneration === generation && writeGeneration === controlGeneration)
-            syncControl(value);
+            await syncControl(value);
     };
     const writeControl = () => {
         if (syncingControl || !target?.editor || !control) return;
@@ -252,7 +252,7 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
         if (!current) {
             if (control) {
                 syncGeneration++;
-                syncControl("");
+                reportControlUpdate(input, () => syncControl(""));
             }
             if (!control && typeof input.value === "string") input.value = "";
             inputBinding?.setValue("");
