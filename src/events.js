@@ -38,7 +38,8 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
 
     const beforeinput = event => {
         selectionBeforeInput = mapSelection ? readSelection(event) : null;
-        return Promise.resolve(selectionBeforeInput).then(selection => beforeInput?.(event, selection));
+        // Cancellation must occur during native dispatch; input awaits the captured selection.
+        return beforeInput?.(event, selectionBeforeInput);
     };
     const keydown = event => {
         selectionBeforeInput = mapSelection ? readSelection(event) : null;
