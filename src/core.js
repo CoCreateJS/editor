@@ -54,17 +54,21 @@ function bindElementSetValue(element) {
 
     const ownDescriptor = Object.getOwnPropertyDescriptor(element, "setValue");
     const original = element.setValue;
-    const binding = { ownDescriptor, original, setValue: null, hasPending: false, pendingValue: undefined };
+    const binding = { ownDescriptor, original, setValue: null, hasPending: false, pendingValue: undefined, generation: 0 };
     const setValue = function (value, dispatch) {
         if (value == null || value === "$false") return original.call(this, value, dispatch);
 
         const source = editorSource(value);
         if (!this.editor?.initialized) {
-            original.call(this, source, dispatch);
-            const current = typeof this.getValue === "function" ? this.getValue() : this.value;
-            binding.pendingValue = editorSource(current ?? source);
+            const generation = ++binding.generation;
+            binding.pendingValue = source;
             binding.hasPending = true;
-            return;
+            return (async () => {
+                await original.call(this, source, dispatch);
+                const current = typeof this.getValue === "function" ? await this.getValue() : this.value;
+                if (generation !== binding.generation || !binding.hasPending) return;
+                binding.pendingValue = editorSource(current ?? source);
+            })();
         }
 
         const current = this.editor?.getSource?.();
@@ -178,6 +182,7 @@ export function initElement(element, { force = false } = {}) {
     element.editor.initialized = false;
     const setterBinding = bindElementSetValue(element);
     if (setterBinding) {
+        setterBinding.generation++;
         setterBinding.hasPending = false;
         setterBinding.pendingValue = undefined;
     }
