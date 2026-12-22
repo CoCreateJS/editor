@@ -13,9 +13,9 @@ function readSource(element, external = true) {
     return element.textContent || "";
 }
 
-function modeFor(element, requested) {
+async function modeFor(element, requested) {
     if (requested) return requested;
-    const type = element.getAttribute?.("editor")?.trim().toLowerCase();
+    const type = (await element.getAttributeAsync?.("editor"))?.trim().toLowerCase();
     if (["dom", "markdown", "code"].includes(type)) return type;
     return "text";
 }
@@ -35,12 +35,23 @@ function dispatch(element, type, detail) {
 export function createEditorCore({ updateText, eventTarget = globalThis.window } = {}) {
     const events = createEditorEvents();
     const activeEditors = new Map();
+    const pendingConfigurations = new Map();
 
-    function initEditor(element, options = {}) {
+    async function initEditor(element, options = {}) {
         if (!element || (typeof element !== "object" && typeof element !== "function"))
             throw new TypeError("An editor element is required.");
-        const mode = modeFor(element, options.mode);
-        const language = options.language ?? element.getAttribute?.("language") ?? "text";
+        const request = {};
+        pendingConfigurations.set(element, request);
+        let mode, language;
+        try {
+            mode = await modeFor(element, options.mode);
+            if (pendingConfigurations.get(element) !== request) return;
+            language = options.language ?? await element.getAttributeAsync?.("language") ?? "text";
+            if (pendingConfigurations.get(element) !== request) return;
+        } finally {
+            if (pendingConfigurations.get(element) === request)
+                pendingConfigurations.delete(element);
+        }
         const current = activeEditors.get(element);
         if (current && !options.force && current.mode === mode && current.language === language)
             return current.ready;
@@ -211,8 +222,9 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
     }
 
     function destroyEditor(element) {
+        const pending = pendingConfigurations.delete(element);
         const state = activeEditors.get(element);
-        if (!state) return false;
+        if (!state) return pending;
         state.input?.disconnect();
         state.module?.destroyEditor?.(element);
         if (state.localUpdateText && element.editor?.updateText === state.localUpdateText)
@@ -240,6 +252,7 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
         getSelection,
         disconnect() {
             eventTarget?.removeEventListener?.("cocreate-crdt-update", onCRDTUpdate);
+            pendingConfigurations.clear();
             for (const element of activeEditors.keys()) destroyEditor(element);
             events.clear();
         }
