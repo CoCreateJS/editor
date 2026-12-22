@@ -188,6 +188,7 @@ export function initElement(element, { force = false } = {}) {
     }
     const loading = (async () => {
         const initialSource = editorSource(await readSource(element));
+        if (element.editor.loading !== loading) return;
         if (element.tagName !== "INPUT" && element.tagName !== "TEXTAREA" &&
             element.tagName !== "SELECT") {
             element.value = setterBinding?.hasPending ? setterBinding.pendingValue : initialSource;
@@ -197,6 +198,7 @@ export function initElement(element, { force = false } = {}) {
         let hasCRDTValue = false;
         if (crdtEnabled) {
             const engine = await loadCRDT();
+            if (element.editor.loading !== loading) return;
             attachCRDTAPI(element, engine);
             const fallback = setterBinding?.hasPending
                 ? setterBinding.pendingValue : initialSource;
@@ -205,6 +207,7 @@ export function initElement(element, { force = false } = {}) {
                 ? { ...data, read: "true", newObject: fallback }
                 : data;
             const response = await engine.getText({ ...localSeed, element });
+            if (element.editor.loading !== loading) return;
             hasCRDTValue = response !== undefined && response !== null;
             source = response ?? fallback;
             source = editorSource(source);
@@ -214,12 +217,14 @@ export function initElement(element, { force = false } = {}) {
                 ? setterBinding.pendingValue : initialSource;
         }
         let details = await editorCore.initEditor(element, { force, source });
+        if (element.editor.loading !== loading) return;
         if (setterBinding?.hasPending && (!crdtEnabled || !hasCRDTValue)) {
             const pendingSource = setterBinding.pendingValue;
             const renderedSource = element.editor.getSource?.();
             if (typeof renderedSource === "string" && renderedSource !== pendingSource &&
                 typeof element.editor.updateText === "function") {
                 await element.editor.updateText({ start: 0, length: renderedSource.length, value: pendingSource });
+                if (element.editor.loading !== loading) return;
             }
             source = pendingSource;
             details = editorCore.getEditorDetails(element) || details;
@@ -235,9 +240,11 @@ export function initElement(element, { force = false } = {}) {
         if (typeof element.setValue === "function") await element.setValue(source);
         else if (element.tagName !== "INPUT" && element.tagName !== "TEXTAREA" &&
             element.tagName !== "SELECT") element.value = source;
+        if (element.editor.loading !== loading) return;
         emit(element, "editor-ready", { details, mode: element.getAttribute("editor") || "text" });
         return details;
     })().catch(error => {
+        if (element.editor.loading !== loading) return;
         element.editor.initialized = false;
         emit(element, "editor-error", { error });
         throw error;
@@ -294,9 +301,14 @@ const editor = {
     initElements,
     initElement,
     destroyEditor: element => {
+        const loading = element.editor?.loading;
+        if (element.editor) {
+            delete element.editor.loading;
+            element.editor.initialized = false;
+        }
         clearCRDTAPI(element);
         unbindElementSetValue(element);
-        return editorCore.destroyEditor(element);
+        return editorCore.destroyEditor(element) || !!loading;
     },
     ...editorAPI,
     createEditorEvents,
