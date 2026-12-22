@@ -306,13 +306,13 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
     return binding;
 }
 
-function editorProjection(receiver, editor) {
+async function editorProjection(receiver, editor) {
     if (Array.isArray(editor)) return editor;
     if (editor?.kind === "attribute") {
-        const name = receiver.getAttribute?.("editor-attribute");
+        const name = await receiver.getAttributeAsync?.("editor-attribute");
         return !name?.trim() || editor.name?.toLowerCase() === name.trim().toLowerCase() ? editor : null;
     }
-    const attributeName = receiver.getAttribute?.("editor-attribute");
+    const attributeName = await receiver.getAttributeAsync?.("editor-attribute");
     if (attributeName?.trim())
         return editor?.getAttribute?.(attributeName.trim()) || null;
     if (receiver.hasAttribute?.("editor-attributes"))
@@ -366,13 +366,16 @@ export async function initEditorQuery(receiver, { context = receiver?.ownerDocum
     let target = null, queryTarget = null, currentEditor = null, sourceEditor = assignedEditor;
     let clickGeneration = 0;
     let ownsInputBinding = false;
+    let projectionGeneration = 0;
     const isInput = receiver.matches?.("input, textarea, select");
     const setEditor = async (nextTarget, nextSourceEditor, {
         render = true, forceInit = false, initializeInput = false
     } = {}) => {
+        const currentGeneration = ++projectionGeneration;
+        const nextEditor = await editorProjection(receiver, nextSourceEditor);
+        if (controller.signal.aborted || currentGeneration !== projectionGeneration) return;
         target = nextTarget;
         sourceEditor = nextSourceEditor;
-        const nextEditor = editorProjection(receiver, sourceEditor);
         const changed = currentEditor !== nextEditor;
         if ((changed || forceInit) && ownsInputBinding)
             currentEditor?.uninit?.(receiver);
