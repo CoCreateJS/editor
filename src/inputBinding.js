@@ -71,14 +71,6 @@ function isStateControl(input) {
         .includes(input.type?.toLowerCase());
 }
 
-function setControlValue(input, value) {
-    input.setValue(value);
-}
-
-function readControlValue(input) {
-    return input.getValue();
-}
-
 function readElementTag(target) {
     return target?.editor?.tag || target?.editor?.liveNode?.localName || target?.localName || "";
 }
@@ -137,7 +129,7 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
     const syncControl = value => {
         if (!control) return;
         syncingControl = true;
-        try { setControlValue(input, value); }
+        try { input.setValue(value); }
         finally { syncingControl = false; }
     };
 
@@ -149,7 +141,7 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
         const currentGeneration = generation;
         const currentControlGeneration = ++controlGeneration;
         return reportControlUpdate(input, async () => {
-            const result = readControlValue(input);
+            const result = input.getValue();
             const value = result && typeof result.then === "function" ? await result : result;
             if (controller.signal.aborted || currentTarget !== target ||
                 currentGeneration !== generation || currentControlGeneration !== controlGeneration) return;
