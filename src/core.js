@@ -177,7 +177,12 @@ export function initElement(element, { force = false } = {}) {
         }
     }
     attachEditorAPI(element);
-    if (element.editor.loading) return element.editor.loading;
+    if (element.editor.loading) {
+        if (!force) return element.editor.loading;
+        delete element.editor.loading;
+        editorCore.destroyEditor(element);
+        clearCRDTAPI(element);
+    }
     if (element.editor.initialized && !force) return Promise.resolve(editorCore.getEditorDetails(element));
     element.editor.initialized = false;
     const setterBinding = bindElementSetValue(element);
