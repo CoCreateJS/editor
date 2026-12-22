@@ -80,8 +80,7 @@ function bindElementSetValue(element) {
         if (update && typeof update.then === "function") {
             return update.then(() => original.call(this, source, dispatch));
         }
-        original.call(this, source, dispatch);
-        return update;
+        return original.call(this, source, dispatch);
     };
 
     binding.setValue = setValue;
