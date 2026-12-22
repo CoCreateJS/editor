@@ -388,14 +388,17 @@ export async function initEditorQuery(receiver, { context = receiver?.ownerDocum
             if (typeof receiver.renderValue !== "function")
                 throw new TypeError("Editor attribute and node projections require renderValue().");
             if (render) await receiver.renderValue(nextEditor);
-        } else if (isInput && (changed || forceInit) && typeof nextEditor.init === "function" &&
-            ((receiver.getAttribute?.("editor-attribute")?.trim() ||
-                receiver.getAttribute?.("editor-property")?.trim())
-                ? nextEditor.kind === "attribute"
+        } else if (isInput && (changed || forceInit) && typeof nextEditor.init === "function") {
+            const projected = (await receiver.getAttributeAsync?.("editor-attribute"))?.trim() ||
+                (await receiver.getAttributeAsync?.("editor-property"))?.trim();
+            if (controller.signal.aborted || currentGeneration !== projectionGeneration) return;
+            if (projected ? nextEditor.kind === "attribute"
                 : initializeInput && !receiver.hasAttribute?.("editor-attribute") &&
-                    !receiver.hasAttribute?.("editor-property"))) {
-            await nextEditor.init({ input: receiver, context, target });
-            ownsInputBinding = true;
+                    !receiver.hasAttribute?.("editor-property")) {
+                await nextEditor.init({ input: receiver, context, target });
+                if (!controller.signal.aborted && currentGeneration === projectionGeneration)
+                    ownsInputBinding = true;
+            }
         }
     };
     let generation = 0;
@@ -414,8 +417,8 @@ export async function initEditorQuery(receiver, { context = receiver?.ownerDocum
         if (!target) return resolve();
         await setEditor(target, query ? target.editor || sourceEditor : sourceEditor, { forceInit: true });
     };
-    const holdClearedAttributeProjection = () => query && currentEditor?.kind === "attribute" &&
-        !receiver.getAttribute?.("editor-attribute")?.trim();
+    const holdClearedAttributeProjection = async () => query && currentEditor?.kind === "attribute" &&
+        !(await receiver.getAttributeAsync?.("editor-attribute"))?.trim();
     const binding = {
         receiver,
         query,
@@ -470,23 +473,21 @@ export async function initEditorQuery(receiver, { context = receiver?.ownerDocum
         }
         if (!queryTarget || (event.target !== queryTarget && !queryTarget.contains?.(event.target))) return;
         attachHostClick();
-        if (holdClearedAttributeProjection()) return;
-        setEditor(target, target?.editor || sourceEditor).catch(error => {
-            const EventConstructor = receiver.ownerDocument?.defaultView?.CustomEvent || globalThis.CustomEvent;
-            if (EventConstructor) receiver.dispatchEvent(new EventConstructor("editor-error", {
-                bubbles: true, detail: { error }
-            }));
+        const currentGeneration = ++projectionGeneration;
+        return reportControlUpdate(receiver, async () => {
+            if (await holdClearedAttributeProjection()) return;
+            if (controller.signal.aborted || currentGeneration !== projectionGeneration) return;
+            await setEditor(target, target?.editor || sourceEditor);
         });
     };
     const onDetailsChange = event => {
         if (!target || (event.target !== queryTarget && event.target !== target &&
             !queryTarget?.contains?.(event.target) && !event.target?.contains?.(target))) return;
-        if (holdClearedAttributeProjection()) return;
-        setEditor(target, query ? target?.editor || null : sourceEditor).catch(error => {
-            const EventConstructor = receiver.ownerDocument?.defaultView?.CustomEvent || globalThis.CustomEvent;
-            if (EventConstructor) receiver.dispatchEvent(new EventConstructor("editor-error", {
-                bubbles: true, detail: { error }
-            }));
+        const currentGeneration = ++projectionGeneration;
+        return reportControlUpdate(receiver, async () => {
+            if (await holdClearedAttributeProjection()) return;
+            if (controller.signal.aborted || currentGeneration !== projectionGeneration) return;
+            await setEditor(target, query ? target?.editor || null : sourceEditor);
         });
     };
     document?.addEventListener?.("editor-ready", onEditorReady, { signal: controller.signal });
