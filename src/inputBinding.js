@@ -161,8 +161,7 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
         const currentGeneration = generation;
         const currentControlGeneration = ++controlGeneration;
         return reportControlUpdate(input, async () => {
-            const result = input.getValue();
-            const value = result && typeof result.then === "function" ? await result : result;
+            const value = await input.getValue();
             if (controller.signal.aborted || currentTarget !== target ||
                 currentGeneration !== generation || currentControlGeneration !== controlGeneration) return;
             const editor = target.editor;
