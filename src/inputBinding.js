@@ -98,14 +98,14 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
     target: initialTarget, attribute, part = "value" } = {}) {
     if (!input?.addEventListener) throw new TypeError("An input element is required.");
     const descriptor = typeof attribute === "string" ? { name: attribute } : attribute;
-    const name = descriptor?.name || input.getAttribute("editor-attribute") || editorAttribute(input);
-    const editorType = input.getAttribute("editor-type") || (name ? "attribute" : "text");
+    const name = descriptor?.name || await input.getAttributeAsync("editor-attribute") || editorAttribute(input);
+    const editorType = await input.getAttributeAsync("editor-type") || (name ? "attribute" : "text");
     const control = isStateControl(input);
     const mode = editorType === "attribute" || (name && editorType !== "element") ? "attribute"
         : editorType === "element" ? "element" : "text";
-    part = descriptor?.part || input.getAttribute("editor-attribute-part") || part;
-    const property = input.getAttribute("editor-property") || descriptor?.property || null;
-    query ||= input.getAttribute("editor-query");
+    part = descriptor?.part || await input.getAttributeAsync("editor-attribute-part") || part;
+    const property = await input.getAttributeAsync("editor-property") || descriptor?.property || null;
+    query ||= await input.getAttributeAsync("editor-query");
     if (mode === "attribute" && !name)
         throw new TypeError('Attribute controls require an editor.<name> attribute or editor-attribute.');
     if (mode === "attribute" && part !== "name" && part !== "value")
@@ -323,7 +323,7 @@ function clickedEditorSource(receiver, event) {
 /** Resolve an editor query or use the editor object already assigned by a renderer. */
 export async function initEditorQuery(receiver, { context = receiver?.ownerDocument, query } = {}) {
     if (!receiver?.addEventListener) throw new TypeError("An editor query receiver is required.");
-    query ??= receiver.getAttribute("editor-query");
+    query ??= await receiver.getAttributeAsync("editor-query");
     if (typeof query === "string" && !query.trim()) query = "";
 
     const previousBinding = queryBindings.get(receiver);
