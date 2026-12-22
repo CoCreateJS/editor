@@ -192,10 +192,9 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
             let result;
             if (state.mode === "text") result = await state.module.updateEditor(element, update, state.source);
             else {
-                result = updateStoredEditorDetails(element,
+                result = await updateStoredEditorDetails(element,
                     update.local || echo ? { ...update, local: true } : update,
                     () => activeEditors.get(element) === state);
-                if (result && typeof result.then === "function") result = await result;
             }
             if (activeEditors.get(element) !== state) continue;
             if (state) {
