@@ -36,6 +36,14 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
     const controller = new AbortController();
     const options = { signal: controller.signal };
 
+    const reportError = error => element.dispatchEvent(new CustomEvent("editor-error", {
+        bubbles: true, detail: { error }
+    }));
+    const handle = callback => (...args) => {
+        try { Promise.resolve(callback(...args)).catch(reportError); }
+        catch (error) { reportError(error); }
+    };
+
     const beforeinput = event => {
         selectionBeforeInput = mapSelection ? readSelection(event) : null;
         // Cancellation must occur during native dispatch; input awaits the captured selection.
@@ -76,9 +84,9 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
         });
     };
     const selection = async () => onSelection?.(await readSelection());
-    element.addEventListener("keydown", keydown, options);
-    element.addEventListener("beforeinput", beforeinput, options);
-    element.addEventListener("input", event => input(event), options);
+    element.addEventListener("keydown", handle(keydown), options);
+    element.addEventListener("beforeinput", handle(beforeinput), options);
+    element.addEventListener("input", handle(event => input(event)), options);
     element.addEventListener("compositionstart", () => {
         composing = true;
         selectionBeforeComposition = mapSelection ? readSelection() : null;
@@ -87,11 +95,11 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
         composing = false;
         const sourceSelection = selectionBeforeComposition;
         selectionBeforeComposition = null;
-        queueMicrotask(() => input({ inputType: "insertCompositionText", data: event.data }, sourceSelection));
+        queueMicrotask(handle(() => input({ inputType: "insertCompositionText", data: event.data }, sourceSelection)));
     }, options);
-    element.addEventListener("select", selection, options);
-    element.addEventListener("keyup", selection, options);
-    element.addEventListener("pointerup", selection, options);
+    element.addEventListener("select", handle(selection), options);
+    element.addEventListener("keyup", handle(selection), options);
+    element.addEventListener("pointerup", handle(selection), options);
     if (clearSelection) element.addEventListener("pointerdown", clearSelection, options);
 
     return {
