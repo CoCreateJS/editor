@@ -52,12 +52,11 @@ export function updateDOMEditorDetails(details, update, { editor = details[0]?.e
             }
         }
     };
-    if (result.rendered && typeof result.rendered.then === "function")
-        result.rendered = result.rendered.then(rendered => {
-            restoreCompletedElementCaret();
-            return rendered;
-        });
-    else restoreCompletedElementCaret();
+    result.rendered = (async () => {
+        const rendered = await result.rendered;
+        restoreCompletedElementCaret();
+        return rendered;
+    })();
     return result;
 }
 
