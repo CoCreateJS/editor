@@ -64,7 +64,7 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
     };
     const keydown = event => {
         selectionBeforeInput = captureSelection(event);
-        return Promise.resolve(selectionBeforeInput).then(selection => keyDown?.(event, selection));
+        return keyDown?.(event, selectionBeforeInput?.then ? undefined : selectionBeforeInput);
     };
     const applyInput = async (event, sourceSelection, next) => {
         sourceSelection = await sourceSelection;
