@@ -34,7 +34,7 @@ async function readSource(element) {
         const value = await element.getValue();
         if (value !== undefined && value !== null) return value;
     }
-    const attributeValue = element.getAttribute?.("value");
+    const attributeValue = await element.getAttributeAsync?.("value");
     if (attributeValue !== null && attributeValue !== undefined) return attributeValue;
     if (typeof element.value === "string") return element.value;
     if (element.tagName === "IFRAME")
@@ -192,7 +192,8 @@ export function initElement(element, { force = false } = {}) {
         if (element.editor.loading !== loading) return;
         const nativeValue = element.tagName === "INPUT" || element.tagName === "TEXTAREA" || element.tagName === "SELECT";
         if (!nativeValue) element.value = setterBinding?.pendingValue ?? initialSource;
-        const crdtEnabled = element.getAttribute("crdt") === "true";
+        const crdtEnabled = await element.getAttributeAsync("crdt") === "true";
+        if (element.editor.loading !== loading) return;
         let source;
         let hasCRDTValue = false;
         if (crdtEnabled) {
@@ -233,7 +234,9 @@ export function initElement(element, { force = false } = {}) {
         if (typeof element.setValue === "function") await element.setValue(source);
         else if (!nativeValue) element.value = source;
         if (element.editor.loading !== loading) return;
-        emit(element, "editor-ready", { details, mode: element.getAttribute("editor") || "text" });
+        const mode = await element.getAttributeAsync("editor") || "text";
+        if (element.editor.loading !== loading) return;
+        emit(element, "editor-ready", { details, mode });
         return details;
     })().catch(error => {
         if (element.editor.loading !== loading) return;
