@@ -51,7 +51,7 @@ function languageError(element, error) {
 
 async function formatLanguage(element) {
     if (isEditorTarget(element)) return;
-    const language = (await element.getAttributeAsync("language"))?.trim();
+    const language = element.getAttribute("language")?.trim();
     const code = codeNodeFor(element);
     if (!language || !code) return;
 
@@ -65,7 +65,7 @@ async function formatLanguage(element) {
         const parser = await loadParser("code");
         const details = await parser.parseCode(source, language);
         if (languageStates.get(code) !== state ||
-            await element.getAttributeAsync("language") !== language || code.textContent !== source) return;
+            element.getAttribute("language") !== language || code.textContent !== source) return;
 
         const fragment = code.ownerDocument.createDocumentFragment();
         for (const detail of details) {

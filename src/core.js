@@ -192,7 +192,7 @@ export function initElement(element, { force = false } = {}) {
         if (element.editor.loading !== loading) return;
         const nativeValue = element.tagName === "INPUT" || element.tagName === "TEXTAREA" || element.tagName === "SELECT";
         if (!nativeValue) element.value = setterBinding?.pendingValue ?? initialSource;
-        const crdtEnabled = await element.getAttributeAsync("crdt") === "true";
+        const crdtEnabled = element.getAttribute("crdt") === "true";
         let source;
         let hasCRDTValue = false;
         if (crdtEnabled) {
@@ -233,9 +233,7 @@ export function initElement(element, { force = false } = {}) {
         if (typeof element.setValue === "function") await element.setValue(source);
         else if (!nativeValue) element.value = source;
         if (element.editor.loading !== loading) return;
-        emit(element, "editor-ready", {
-            details, mode: await element.getAttributeAsync("editor") || "text"
-        });
+        emit(element, "editor-ready", { details, mode: element.getAttribute("editor") || "text" });
         return details;
     })().catch(error => {
         if (element.editor.loading !== loading) return;
