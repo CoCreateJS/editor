@@ -50,11 +50,12 @@ function editorSource(value) {
 }
 
 function bindElementSetValue(element) {
-    if (elementSetValueBindings.has(element) || typeof element.setValue !== "function") return;
+    const existing = elementSetValueBindings.get(element);
+    if (existing || typeof element.setValue !== "function") return existing;
 
     const ownDescriptor = Object.getOwnPropertyDescriptor(element, "setValue");
     const original = element.setValue;
-    const binding = { ownDescriptor, original, setValue: null, hasPending: false, pendingValue: undefined, generation: 0 };
+    const binding = { ownDescriptor, setValue: null, pendingValue: undefined, generation: 0 };
     const setValue = function (value, dispatch) {
         if (value == null || value === "$false") return original.call(this, value, dispatch);
 
@@ -64,7 +65,6 @@ function bindElementSetValue(element) {
             original.call(this, source, dispatch);
             if (generation !== binding.generation) return;
             binding.pendingValue = source;
-            binding.hasPending = true;
             return;
         }
 
@@ -185,7 +185,6 @@ export function initElement(element, { force = false } = {}) {
     const setterBinding = bindElementSetValue(element);
     if (setterBinding) {
         setterBinding.generation++;
-        setterBinding.hasPending = false;
         setterBinding.pendingValue = undefined;
     }
     const loading = (async () => {
@@ -193,7 +192,7 @@ export function initElement(element, { force = false } = {}) {
         if (element.editor.loading !== loading) return;
         if (element.tagName !== "INPUT" && element.tagName !== "TEXTAREA" &&
             element.tagName !== "SELECT") {
-            element.value = setterBinding?.hasPending ? setterBinding.pendingValue : initialSource;
+            element.value = setterBinding?.pendingValue ?? initialSource;
         }
         const crdtEnabled = element.getAttribute("crdt") === "true";
         let source;
@@ -202,8 +201,7 @@ export function initElement(element, { force = false } = {}) {
             const engine = await loadCRDT();
             if (element.editor.loading !== loading) return;
             attachCRDTAPI(element, engine);
-            const fallback = setterBinding?.hasPending
-                ? setterBinding.pendingValue : initialSource;
+            const fallback = setterBinding?.pendingValue ?? initialSource;
             const data = crdtOptions(element);
             const localSeed = data.read === "false" && fallback
                 ? { ...data, read: "true", newObject: fallback }
@@ -215,12 +213,11 @@ export function initElement(element, { force = false } = {}) {
             source = editorSource(source);
         } else {
             clearCRDTAPI(element);
-            source = setterBinding?.hasPending
-                ? setterBinding.pendingValue : initialSource;
+            source = setterBinding?.pendingValue ?? initialSource;
         }
         let details = await editorCore.initEditor(element, { force, source });
         if (element.editor.loading !== loading) return;
-        if (setterBinding?.hasPending && (!crdtEnabled || !hasCRDTValue)) {
+        if (setterBinding?.pendingValue !== undefined && (!crdtEnabled || !hasCRDTValue)) {
             const pendingSource = setterBinding.pendingValue;
             const renderedSource = element.editor.getSource?.();
             if (typeof renderedSource === "string" && renderedSource !== pendingSource &&
@@ -234,10 +231,7 @@ export function initElement(element, { force = false } = {}) {
         // Keep Elements Prototype value reads aligned with the editor's source,
         // including hosts whose native value property does not exist.
         source = editorSource(source);
-        if (setterBinding) {
-            setterBinding.hasPending = false;
-            setterBinding.pendingValue = undefined;
-        }
+        if (setterBinding) setterBinding.pendingValue = undefined;
         element.editor.initialized = true;
         if (typeof element.setValue === "function") await element.setValue(source);
         else if (element.tagName !== "INPUT" && element.tagName !== "TEXTAREA" &&
