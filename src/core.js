@@ -26,12 +26,12 @@ function loadCRDT() {
     return crdtPromise;
 }
 
-function readSource(element) {
+async function readSource(element) {
     if (typeof element.editor?.getSource === "function") return element.editor.getSource();
     if ((element.tagName === "INPUT" || element.tagName === "TEXTAREA") &&
         typeof element.value === "string") return element.value;
     if (typeof element.getValue === "function") {
-        const value = element.getValue();
+        const value = await element.getValue();
         if (value !== undefined && value !== null) return value;
     }
     const attributeValue = element.getAttribute?.("value");
@@ -181,9 +181,12 @@ export function initElement(element, { force = false } = {}) {
         setterBinding.hasPending = false;
         setterBinding.pendingValue = undefined;
     }
-    if (element.tagName !== "INPUT" && element.tagName !== "TEXTAREA" &&
-        element.tagName !== "SELECT") element.value = editorSource(readSource(element));
     const loading = (async () => {
+        if (element.tagName !== "INPUT" && element.tagName !== "TEXTAREA" &&
+            element.tagName !== "SELECT") {
+            const initialSource = editorSource(await readSource(element));
+            element.value = setterBinding?.hasPending ? setterBinding.pendingValue : initialSource;
+        }
         const crdtEnabled = element.getAttribute("crdt") === "true";
         let source;
         let hasCRDTValue = false;
@@ -191,7 +194,7 @@ export function initElement(element, { force = false } = {}) {
             const engine = await loadCRDT();
             attachCRDTAPI(element, engine);
             const fallback = setterBinding?.hasPending
-                ? setterBinding.pendingValue : editorSource(readSource(element));
+                ? setterBinding.pendingValue : editorSource(await readSource(element));
             const data = crdtOptions(element);
             const localSeed = data.read === "false" && fallback
                 ? { ...data, read: "true", newObject: fallback }
@@ -203,7 +206,7 @@ export function initElement(element, { force = false } = {}) {
         } else {
             clearCRDTAPI(element);
             source = setterBinding?.hasPending
-                ? setterBinding.pendingValue : editorSource(readSource(element));
+                ? setterBinding.pendingValue : editorSource(await readSource(element));
         }
         let details = await editorCore.initEditor(element, { force, source });
         if (setterBinding?.hasPending && (!crdtEnabled || !hasCRDTValue)) {
