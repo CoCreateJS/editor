@@ -15,21 +15,24 @@ export function createDOMEditor(source, editor = null) {
         element: editor, update: updateDOMEditorDetails };
 }
 
-export function updateDOMEditorDetails(details, update, { editor = details[0]?.element, parse } = {}) {
+export function updateDOMEditorDetails(details, update, { editor = details[0]?.element, parse,
+    isCurrent = () => true } = {}) {
     const parseDetails = parse || (source =>
         createEditorsFromRecords(parseDOM(source), editor, { dom: true }));
     const result = updateEditorDetails(details, update, {
         editor, parse: parseDetails,
         planner: (items, start, end, value, context) => planDOMEdit(items, start, end, value,
             { ...context, editor, parse: parseDetails }),
-        render(element, plan) {
+        async render(element, plan) {
             prepareDOMRender(element, plan);
-            const result = renderDOM(element, plan);
+            const result = await renderDOM(element, plan, isCurrent);
+            if (!isCurrent()) return result;
             if (element) bindDOMSource(element, plan.editorDetails);
             return result;
         }
     });
-    if (update?.local && update.value === ">") {
+    const restoreCompletedElementCaret = () => {
+        if (!isCurrent() || !update?.local || update.value !== ">") return;
         const caret = update.start + update.value.length;
         const completed = matchCompleteDOMElements(result.source, update.start, caret)
             .filter(item => !isVoidElement(item.tag) && item.end === caret)
@@ -48,12 +51,19 @@ export function updateDOMEditorDetails(details, update, { editor = details[0]?.e
                 setDOMSelectionOverride(editor, parent, completed.end, index + 1);
             }
         }
-    }
+    };
+    if (result.rendered && typeof result.rendered.then === "function")
+        result.rendered = result.rendered.then(rendered => {
+            restoreCompletedElementCaret();
+            return rendered;
+        });
+    else restoreCompletedElementCaret();
     return result;
 }
 
-export function renderEditor(element, source, details) {
-    const result = renderDOM(element, { editorDetails: details });
+export async function renderEditor(element, source, details, isCurrent = () => true) {
+    const result = await renderDOM(element, { editorDetails: details }, isCurrent);
+    if (!isCurrent()) return result;
     bindDOMSource(element, details);
     return result;
 }

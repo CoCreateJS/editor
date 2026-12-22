@@ -33,6 +33,10 @@ async function fixture(source, run) {
     try {
         await page.goto(origin);
         await page.evaluate(async source => {
+            const nativeGetAttribute = Element.prototype.getAttribute;
+            Element.prototype.getAttributeAsync ||= async function (name) {
+                return nativeGetAttribute.call(this, name);
+            };
             const { createEditorCore } = await import('/editorCore.js');
             const dom = await import('/editors/dom.js');
             const { planDOMEdit } = await import('/editors/utilities/planDOMEdit.js');
@@ -64,9 +68,9 @@ async function fixture(source, run) {
                 copy.querySelectorAll('[data-cocreate-dom-break]').forEach(node => node.remove());
                 return copy.innerHTML;
             };
-            window.checkFresh = () => {
+            window.checkFresh = async () => {
                 const fresh = document.createElement('div');
-                dom.renderEditor(fresh, sourceOf(), dom.createDOMEditor(sourceOf(), fresh).details);
+                await dom.renderEditor(fresh, sourceOf(), dom.createDOMEditor(sourceOf(), fresh).details);
                 const structure = node => [node.nodeType, node.nodeType === 1 ? node.localName : node.data,
                     node.attributes ? [...node.attributes].map(attr => [attr.name, attr.value]).sort(([a], [b]) => a.localeCompare(b)) : [],
                     sourceChildren(node.localName === 'template' ? node.content : node).map(structure)];
@@ -87,8 +91,8 @@ async function fixture(source, run) {
 
 test('initial DOM comes from details, including broken source text, void nodes, and source-only whitespace', async () => {
     await fixture('<h3 class="a"  title="a b">Heading</h3>\n<div class="broken"\n<input disabled><img alt="x"><p>tail</p>', async page => {
-        assert.deepEqual(await page.evaluate(() => {
-            checkFresh();
+        assert.deepEqual(await page.evaluate(async () => {
+            await checkFresh();
             return [sourceChildren(editor).filter(node => node.nodeType === 1).length, sourceChildren(editor).filter(node => node.nodeType === 1).map(node => node.tagName),
                 details.filter(detail => detail.sourceOnly).every(detail => !detail.liveNode && !detail.detachedNode),
                 details.filter(detail => !detail.sourceOnly).every(detail => detail.liveNode && detail.detachedNode && detail.liveNode !== detail.detachedNode),
@@ -103,7 +107,7 @@ test('a character insertion updates the existing text detail and both existing T
             const target = details.find(detail => detail.value === 'Hello world');
             const live = target.liveNode, detached = target.detachedNode, parent = target.parentNode.liveNode;
             const result = await apply({ start: target.getStart() + 5, length: 0, value: '!' });
-            checkFresh();
+            await checkFresh();
             return [core.getEditorDetails(editor) === details, result.affected[0] === target,
                 target.liveNode === live, target.detachedNode === detached, target.parentNode.liveNode === parent,
                 result.added.length, result.removed.length, result.reparse, live.data, detached.data];
@@ -121,7 +125,7 @@ test('attribute edits retain element/Attr references, preserve spacing, and remo
             const sameAttribute = attr.liveNode === liveAttr && attr.detachedNode === detachedAttr;
             await element.setAttribute('data-id', '7');
             await element.removeAttribute('title');
-            checkFresh();
+            await checkFresh();
             return [element.liveNode === live, element.detachedNode === detached, sameAttribute,
                 live.getAttribute('class'), live.getAttribute('data-id'), live.hasAttribute('title'),
                 sourceOf().includes('class="new value"  ')];
@@ -137,7 +141,7 @@ test('editing a child tag retains its enclosing parent and moves the same text n
             const live = text.liveNode, detached = text.detachedNode, oldParent = live.parentNode;
             await apply({ start: sourceOf().indexOf('<b>') + 1, length: 1, value: 'strong' });
             await apply({ start: sourceOf().indexOf('</b>') + 2, length: 1, value: 'strong' });
-            checkFresh();
+            await checkFresh();
             return [editor.firstChild === anchor, details.includes(text), text.liveNode === live, text.detachedNode === detached,
                 live.parentNode.tagName, detached.parentNode.tagName, oldParent.isConnected];
         }), [true, true, true, true, 'STRONG', 'STRONG', false]);
@@ -153,7 +157,7 @@ test('removing a wrapper reparents retained live/detached child nodes without re
             const tailLive = tail.liveNode;
             await apply({ start: sourceOf().indexOf('<b>'), length: 3, value: '' });
             await apply({ start: sourceOf().indexOf('</b>'), length: 4, value: '' });
-            checkFresh();
+            await checkFresh();
             return [text.liveNode === live, text.detachedNode === detached,
                 live.parentNode === parent.liveNode, detached.parentNode === parent.detachedNode,
                 tail.liveNode === tailLive, tailLive.isConnected];
@@ -168,10 +172,10 @@ test('breaking then repairing a tag uses the staged objects and preserves unaffe
             const live = tail.liveNode, detached = tail.detachedNode;
             const start = sourceOf().indexOf('>keep');
             const broken = await apply({ start, length: 1, value: '' });
-            checkFresh();
+            await checkFresh();
             const literal = editor.textContent.includes('<bkeep');
             const repaired = await apply({ start, length: 0, value: '>' });
-            checkFresh();
+            await checkFresh();
             return [literal, broken.removed.some(item => item.detail.tag === 'b'),
                 repaired.added.some(detail => detail.tag === 'b'), tail.liveNode === live,
                 tail.detachedNode === detached, renderedHTML(editor)];
@@ -181,7 +185,7 @@ test('breaking then repairing a tag uses the staged objects and preserves unaffe
 
 test('staging does not mutate either tree, and applying edits queries neither existing tree', async () => {
     await fixture('<main><p class="a">text</p><i>tail</i></main>', async page => {
-        assert.deepEqual(await page.evaluate(() => {
+        assert.deepEqual(await page.evaluate(async () => {
             const beforeLive = renderedHTML(editor), beforeDetached = renderedHTML(editor.editor.detachedNode);
             const attribute = details.find(detail => detail.kind === 'attribute');
             const plan = planDOMEdit(details, attribute.getStart(), attribute.getStart() + attribute.length, 'class="b"');
@@ -191,9 +195,9 @@ test('staging does not mutate either tree, and applying edits queries neither ex
             editor.querySelector = editor.querySelectorAll = fail;
             editor.editor.detachedNode.querySelector = editor.editor.detachedNode.querySelectorAll = fail;
             document.createTreeWalker = fail;
-            try { applyEditorDetailsPlan(details, plan, { editor, render: renderDOM }); }
+            try { const applied = applyEditorDetailsPlan(details, plan, { editor, render: renderDOM }); await applied.rendered; }
             finally { document.createTreeWalker = walker; }
-            checkFresh();
+            await checkFresh();
             return [stagedUnchanged, editor.firstChild.firstChild.getAttribute('class'),
                 editor.editor.detachedNode.firstChild.firstChild.getAttribute('class')];
         }), [true, 'b', 'b']);
@@ -206,7 +210,7 @@ test('source text containing entities updates as decoded text on both trees', as
             const text = details.find(detail => detail.kind === 'text' && !detail.sourceOnly);
             const live = text.liveNode;
             await apply({ start: text.getStart() + text.length, length: 0, value: ' &lt; C' });
-            checkFresh();
+            await checkFresh();
             return [text.liveNode === live, live.data, text.detachedNode.data, text.value];
         }), [true, 'A & B < C', 'A & B < C', 'A &amp; B &lt; C']);
     });
@@ -218,7 +222,7 @@ test('full deletion clears both trees and later insertion can start from an empt
             await apply({ start: 0, length: sourceOf().length, value: '' });
             const empty = details.length === 0 && editor.childNodes.length === 0 && editor.editor.detachedNode.childNodes.length === 0;
             await apply({ start: 0, length: 0, value: '<input disabled><p>new</p>' });
-            checkFresh();
+            await checkFresh();
             return [empty, renderedHTML(editor), renderedHTML(editor.editor.detachedNode)];
         }), [true, '<input disabled=""><p>new</p>', '<input disabled=""><p>new</p>']);
     });
@@ -230,7 +234,7 @@ test('delete: a single-character update preserves both existing Text nodes', asy
             const text = details.find(detail => detail.value === 'Hello world');
             const live = text.liveNode, detached = text.detachedNode;
             const result = await apply({ start: text.getStart() + 5, length: 1, value: '' });
-            checkFresh();
+            await checkFresh();
             return [text.liveNode === live, text.detachedNode === detached, live.data,
                 result.added.length, result.removed.length, result.reparse];
         }), [true, true, 'Helloworld', 0, 0, null]);
@@ -248,7 +252,7 @@ for (const [label, value] of [['selection delete', ''], ['selection insert', '<e
                 const source = sourceOf();
                 const start = source.indexOf('eft'), end = source.indexOf('right') + 2;
                 const result = await apply({ start, end, value });
-                checkFresh();
+                await checkFresh();
                 return [result.reparse.start <= start && result.reparse.end >= end, anchor.liveNode === live, anchor.detachedNode === detached,
                     outside.liveNode === outsideLive, outside.detachedNode === outsideDetached,
                     result.affected.length > 1, result.removed.length > 0,
@@ -275,7 +279,7 @@ test('successive CRDT character events use cumulative positions and preserve sha
                 } }));
                 await done;
             }
-            checkFresh();
+            await checkFresh();
             return [sourceOf(), text.liveNode === live, text.detachedNode === detached, live.data,
                 details.every(detail => !Object.hasOwn(detail, 'start') && !Object.hasOwn(detail, 'end'))];
         }), ['<p>AXYB</p>', true, true, 'AXYB', true]);
@@ -288,12 +292,12 @@ test('text split and merge reuse surviving native Text nodes in both projections
             const text = details.find(detail => detail.value === 'hello world');
             const live = text.liveNode, detached = text.detachedNode;
             await apply({ start: text.getStart() + 5, length: 0, value: '<b></b>' });
-            checkFresh();
+            await checkFresh();
             const splitReuses = text.liveNode === live && text.detachedNode === detached && text.value === 'hello';
             const suffix = details.find(detail => detail.value === ' world');
             const suffixLive = suffix.liveNode, suffixDetached = suffix.detachedNode;
             await apply({ start: sourceOf().indexOf('<b>'), length: 7, value: '' });
-            checkFresh();
+            await checkFresh();
             const merged = details.find(detail => detail.value === 'hello world');
             return [splitReuses,
                 (merged.liveNode === live && merged.detachedNode === detached) ||
@@ -310,7 +314,7 @@ test('removeAttribute removes duplicate source attributes while retaining other 
             const live = element.liveNode, detached = element.detachedNode;
             const title = element.getAttribute('title'), titleNode = title.liveNode;
             await element.removeAttribute('class');
-            checkFresh();
+            await checkFresh();
             return [live.hasAttribute('class'), detached.hasAttribute('class'),
                 details.filter(detail => detail.kind === 'attribute' && detail.name.toLowerCase() === 'class').length,
                 title.liveNode === titleNode, live.getAttribute('title'), sourceOf()];
@@ -327,7 +331,7 @@ test('template children initialize in content and retain their references across
             const initialized = template.liveNode.content.firstChild?.tagName === 'P' &&
                 template.liveNode.content.textContent === 'A & B' && template.liveNode.childNodes.length === 0;
             await apply({ start: text.getStart() + text.length, length: 0, value: '!' });
-            checkFresh();
+            await checkFresh();
             return [initialized, text.liveNode === live, text.detachedNode === detached,
                 template.liveNode.content.textContent, template.detachedNode.content.textContent];
         }), [true, true, true, 'A & B!', 'A & B!']);
@@ -345,7 +349,7 @@ test('a plain text update does not inspect attributes or mutate sibling structur
             parent.insertBefore = fail;
             try { await apply({ start: text.getStart() + text.length, length: 0, value: '!' }); }
             finally { parent.getAttribute = original; delete parent.insertBefore; }
-            checkFresh();
+            await checkFresh();
             return text.liveNode.data;
         }), 'text!');
     });
@@ -363,7 +367,7 @@ test('detail APIs submit a source edit without mutating state until the update i
             const untouched = sourceOf() === original && attribute.value === 'class="old"' &&
                 live.value === 'old' && detached.value === 'old';
             await apply(submitted[0]);
-            checkFresh();
+            await checkFresh();
             return [response, submitted.length, submitted[0].start === attribute.getStart(), untouched,
                 attribute.liveNode === live, attribute.detachedNode === detached, live.value, detached.value];
         }), ['queued', 1, true, true, true, true, 'new', 'new']);
@@ -372,7 +376,7 @@ test('detail APIs submit a source edit without mutating state until the update i
 
 test('character reference decoding preserves literal CRLF and numeric carriage returns', async () => {
     await fixture('<p>first\r\n&amp; next &#13; last</p>', async page => {
-        assert.deepEqual(await page.evaluate(() => {
+        assert.deepEqual(await page.evaluate(async () => {
             const text = details.find(detail => detail.kind === 'text' && !detail.sourceOnly);
             return [text.liveNode.data, text.detachedNode.data, text.value];
         }), ['first\r\n& next \r last', 'first\r\n& next \r last', 'first\r\n&amp; next &#13; last']);
@@ -389,7 +393,7 @@ test('replacing a template wrapper reuses its descendant nodes when they move in
             const before = sourceOf(), start = before.indexOf('<template>');
             const end = before.indexOf('</template>') + '</template>'.length;
             const result = await apply({ start, end, value: '<p>keep</p>' });
-            checkFresh();
+            await checkFresh();
             return [paragraph.liveNode === live, paragraph.detachedNode === detached,
                 text.liveNode === liveText, text.detachedNode === detachedText,
                 live.ownerDocument === document, live.parentNode.tagName,
@@ -401,7 +405,7 @@ test('replacing a template wrapper reuses its descendant nodes when they move in
 test('typing the missing angle and closing tag converts broken source text into a live div', async () => {
     const source = '<h3>Heading</h3>\n<div class="broken"  data-note="missing closing angle"\n<p>After</p>';
     await fixture(source, async page => {
-        await page.evaluate(() => {
+        await page.evaluate(async () => {
             delete editor.editor.updateText; // The local demo uses the existing input/update fallback.
             const broken = details.find(detail => detail.kind === 'text' && detail.value.includes('<div'));
             editor.focus();
@@ -412,8 +416,8 @@ test('typing the missing angle and closing tag converts broken source text into 
             document.getSelection().addRange(caret);
         });
         await page.keyboard.type('></div>');
-        assert.deepEqual(await page.evaluate(() => {
-            checkFresh();
+        assert.deepEqual(await page.evaluate(async () => {
+            await checkFresh();
             return [sourceOf(), !!editor.querySelector('div.broken'),
                 editor.querySelector('div.broken')?.childNodes.length,
                 editor.querySelector('p')?.parentNode === editor];
@@ -423,7 +427,7 @@ test('typing the missing angle and closing tag converts broken source text into 
 
 test('typing HTML from an empty DOM editor keeps raw source and renders completed elements', async () => {
     await fixture('', async page => {
-        await page.evaluate(() => {
+        await page.evaluate(async () => {
             delete editor.editor.updateText;
             editor.focus();
             const caret = document.createRange();
@@ -433,8 +437,8 @@ test('typing HTML from an empty DOM editor keeps raw source and renders complete
             document.getSelection().addRange(caret);
         });
         await page.keyboard.type('<b>Hello</b>!');
-        assert.deepEqual(await page.evaluate(() => {
-            checkFresh();
+        assert.deepEqual(await page.evaluate(async () => {
+            await checkFresh();
             return [sourceOf(), renderedHTML(editor)];
         }), ['<b>Hello</b>!', '<b>Hello</b>!']);
     });
@@ -443,7 +447,7 @@ test('typing HTML from an empty DOM editor keeps raw source and renders complete
 test('real typing preserves single quotes, spacing, and encoded entities in the source', async () => {
     const source = '<p title=\'A &amp; B\'  class="keep">a &amp; b</p>';
     await fixture(source, async page => {
-        await page.evaluate(() => {
+        await page.evaluate(async () => {
             delete editor.editor.updateText;
             editor.focus();
             const text = details.find(detail => detail.value === 'a &amp; b');
@@ -454,14 +458,14 @@ test('real typing preserves single quotes, spacing, and encoded entities in the 
             document.getSelection().addRange(caret);
         });
         await page.keyboard.type('X');
-        assert.deepEqual(await page.evaluate(() => {
-            checkFresh();
+        assert.deepEqual(await page.evaluate(async () => {
+            await checkFresh();
             return [sourceOf(), editor.firstChild.textContent, dom.getSource(editor)];
         }), [source.replace('a &amp; b', 'a &amp;X b'), 'a &X b', source.replace('a &amp; b', 'a &amp;X b')]);
         await page.keyboard.press('Backspace');
         await page.keyboard.press('Backspace');
-        assert.deepEqual(await page.evaluate(() => {
-            checkFresh();
+        assert.deepEqual(await page.evaluate(async () => {
+            await checkFresh();
             return [sourceOf(), editor.firstChild.textContent];
         }), [source.replace('a &amp; b', 'a  b'), 'a  b']);
     });
@@ -469,7 +473,7 @@ test('real typing preserves single quotes, spacing, and encoded entities in the 
 
 test('real typing submits the actual source position inside repeated text', async () => {
     await fixture('<p>aaaa</p>', async page => {
-        await page.evaluate(() => {
+        await page.evaluate(async () => {
             delete editor.editor.updateText;
             window.operations = [];
             core.events.on('text-update', operation => operations.push(operation));
@@ -490,7 +494,7 @@ test('real typing submits the actual source position inside repeated text', asyn
 test('typing a completed div also preserves the source caret through the existing update callback', async () => {
     const source = '<div class="broken"  data-note="missing closing angle"';
     await fixture(source, async page => {
-        await page.evaluate(() => {
+        await page.evaluate(async () => {
             editor.focus();
             const broken = details[0];
             const caret = document.createRange();
@@ -500,8 +504,8 @@ test('typing a completed div also preserves the source caret through the existin
             document.getSelection().addRange(caret);
         });
         await page.keyboard.type('></div>!');
-        assert.deepEqual(await page.evaluate(() => {
-            checkFresh();
+        assert.deepEqual(await page.evaluate(async () => {
+            await checkFresh();
             return [sourceOf(), editor.querySelector('.broken')?.childNodes.length, editor.lastChild.data];
         }), [source + '></div>!', 0, '!']);
     });
@@ -510,7 +514,7 @@ test('typing a completed div also preserves the source caret through the existin
 test('replacing a native selection with typed HTML preserves source offsets and keeps subsequent typing after the inserted tag', async () => {
     const source = '<main><b>left</b> between <i>right</i></main>';
     await fixture(source, async page => {
-        await page.evaluate(() => {
+        await page.evaluate(async () => {
             delete editor.editor.updateText;
             editor.focus();
             const left = details.find(detail => detail.value === 'left');
@@ -523,8 +527,8 @@ test('replacing a native selection with typed HTML preserves source offsets and 
         });
         await page.keyboard.insertText('<u>X</u>');
         await page.keyboard.type('!');
-        assert.deepEqual(await page.evaluate(() => {
-            checkFresh();
+        assert.deepEqual(await page.evaluate(async () => {
+            await checkFresh();
             return [sourceOf(), editor.querySelector('u')?.textContent];
         }), [source.slice(0, source.indexOf('eft')) + '<u>X</u>!' + source.slice(source.indexOf('right') + 2), 'X']);
     });
@@ -548,8 +552,8 @@ test('pasting a completed broken line preserves the completion through following
         }, completed);
         await page.keyboard.press('Control+v');
         await page.keyboard.type('!');
-        assert.deepEqual(await page.evaluate(() => {
-            checkFresh();
+        assert.deepEqual(await page.evaluate(async () => {
+            await checkFresh();
             return [sourceOf(), !!editor.querySelector('.broken'), editor.querySelector('p')?.parentNode === editor];
         }), [original.replace('<div class="broken"  data-note="missing closing angle"', completed + '!'), true, true]);
     });
@@ -575,8 +579,8 @@ test('a data-less input replacing a text node cannot make completed HTML revert 
             editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText' }));
         }, completed);
         await page.keyboard.type('!');
-        assert.deepEqual(await page.evaluate(() => {
-            checkFresh();
+        assert.deepEqual(await page.evaluate(async () => {
+            await checkFresh();
             return [sourceOf(), !!editor.querySelector('.broken')];
         }), [original.replace('<div class="broken"  data-note="missing closing angle"', completed + '!'), true]);
     });

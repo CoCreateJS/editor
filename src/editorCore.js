@@ -78,7 +78,11 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
             const details = parsed ? storeEditorDetails(element, parsed) : undefined;
             state.module = module;
             state.details = details;
-            if (element.ownerDocument) module.renderEditor?.(element, source, details);
+            if (element.ownerDocument) {
+                await module.renderEditor?.(element, source, details,
+                    () => activeEditors.get(element) === state);
+                if (activeEditors.get(element) !== state) return;
+            }
             element.editor ||= {};
             element.editor.element = element;
             if (element.ownerDocument && module.getSource)
@@ -187,9 +191,11 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
             if (state.mode === "text") result = state.module.updateEditor(element, update, state.source);
             else {
                 result = updateStoredEditorDetails(element,
-                    update.local || echo ? { ...update, local: true } : update);
+                    update.local || echo ? { ...update, local: true } : update,
+                    () => activeEditors.get(element) === state);
                 if (result && typeof result.then === "function") result = await result;
             }
+            if (activeEditors.get(element) !== state) continue;
             if (state) {
                 state.source = result.source;
                 state.input?.setValue(result.source);

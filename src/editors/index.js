@@ -121,17 +121,27 @@ export function deleteStoredEditorDetails(editor) {
     return detailsByEditor.delete(editor);
 }
 
-export function updateStoredEditorDetails(editor, update) {
+export function updateStoredEditorDetails(editor, update, isCurrent = () => true) {
     const details = getStoredEditorDetails(editor);
     if (!details) throw new Error("No editor details are stored for this editor.");
     const updateDetails = updatesByEditor.get(editor) || updateEditorDetails;
-    const result = updateDetails(details, update, { editor });
-    if (result && typeof result.then === "function") return result.then(updated => {
+    const result = updateDetails(details, update, { editor, isCurrent });
+    const storeUpdated = updated => {
+        if (!isCurrent() || detailsByEditor.get(editor) !== details) return updated;
         if (updated.editorDetails) detailsByEditor.set(editor, updated.editorDetails);
         return updated;
+    };
+    if (result && typeof result.then === "function") return result.then(async updated => {
+        if (updated.rendered && typeof updated.rendered.then === "function")
+            updated.rendered = await updated.rendered;
+        return storeUpdated(updated);
     });
-    if (result.editorDetails) detailsByEditor.set(editor, result.editorDetails);
-    return result;
+    if (result.rendered && typeof result.rendered.then === "function")
+        return result.rendered.then(rendered => {
+            result.rendered = rendered;
+            return storeUpdated(result);
+        });
+    return storeUpdated(result);
 }
 
 export { lengthEditorDetails, updateEditorDetails, bindEditorNode };

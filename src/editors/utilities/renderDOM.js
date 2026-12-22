@@ -42,31 +42,43 @@ function elementNode(document, tag) {
     return template.content.firstChild;
 }
 
-function renderRoot(root, details, property, plan, documentRootDetail = null) {
+async function renderRoot(root, details, property, plan, documentRootDetail = null, isCurrent = () => true) {
     const document = root.ownerDocument;
     const previous = states.get(root);
     const operations = { added: [], removed: [], updated: [], moved: [] };
+    const snapshot = details.map(detail => [detail, detail.value, detail.length]);
+    const planIsCurrent = () => isCurrent() && details.length === snapshot.length &&
+        snapshot.every(([detail, value, length], index) =>
+            details[index] === detail && detail.value === value && detail.length === length);
     if (previous && plan.reparse === null && !plan.added?.length && !plan.removed?.length &&
         (plan.edited || []).every(({ detail, changes }) => detail.kind === "text" && !detail.sourceOnly &&
             detail[property]?.nodeType === 3 && !/[\r\n]$/.test(detail.value) &&
             !detail[property].nextSibling?.hasAttribute?.("data-cocreate-dom-break") &&
             Object.keys(changes || {}).every(key => ["value", "length", "potentialTags",
                 "potentialOpenTag", "potentialClosingTag"].includes(key)))) {
+        const updates = [];
         for (const { detail } of plan.edited || []) {
             const node = detail[property], value = textValue(detail, node.ownerDocument);
+            updates.push({ detail, node, value });
+        }
+        const placeholders = [];
+        let position = 0;
+        for (const detail of details) {
+            position += detail.length;
+            const placeholder = previous.placeholders.get(detail);
+            if (placeholder && await placeholder.getAttributeAsync(breakPlaceholder) !== String(position))
+                placeholders.push({ placeholder, position });
+        }
+        if (!planIsCurrent()) return operations;
+        for (const { detail, node, value } of updates) {
             if (node.data !== value) {
                 operations.updated.push({ node, value });
                 node.data = value;
             }
             detail.renderValue = value;
         }
-        let position = 0;
-        for (const detail of details) {
-            position += detail.length;
-            const placeholder = previous.placeholders.get(detail);
-            if (placeholder && placeholder.getAttribute(breakPlaceholder) !== String(position))
-                placeholder.setAttribute(breakPlaceholder, String(position));
-        }
+        for (const { placeholder, position } of placeholders)
+            placeholder.setAttribute(breakPlaceholder, String(position));
         return operations;
     }
     const host = childContainer(root);
@@ -76,6 +88,8 @@ function renderRoot(root, details, property, plan, documentRootDetail = null) {
     const addedNodes = new Set();
     const starts = new Map();
     const placeholders = new Map();
+    const nodesByDetail = new Map();
+    const bindings = [];
     const append = (parent, node) => {
         if (!children.has(parent)) children.set(parent, []);
         children.get(parent).push(node);
@@ -86,7 +100,7 @@ function renderRoot(root, details, property, plan, documentRootDetail = null) {
         starts.set(detail, sourcePosition);
         sourcePosition += detail.length;
         if (detail.sourceOnly) continue;
-        const owner = detail.parentNode?.[property] || root;
+        const owner = nodesByDetail.get(detail.parentNode) || detail.parentNode?.[property] || root;
         const parent = detail.kind === "attribute" ? owner : childContainer(owner);
         const nodeDocument = parent.ownerDocument || document;
         let node = detail[property];
@@ -107,7 +121,8 @@ function renderRoot(root, details, property, plan, documentRootDetail = null) {
                 operations.added.push(node);
                 addedNodes.add(node);
             }
-            bind(detail, node, property);
+            nodesByDetail.set(detail, node);
+            bindings.push([detail, node]);
             if (node !== root) append(parent, node);
             children.set(childContainer(node), []);
             attributes.set(node, new Map());
@@ -121,7 +136,8 @@ function renderRoot(root, details, property, plan, documentRootDetail = null) {
                 addedNodes.add(node);
             } else if (node.data !== value) operations.updated.push({ node, value });
             if (!comment) detail.renderValue = value;
-            bind(detail, node, property);
+            nodesByDetail.set(detail, node);
+            bindings.push([detail, node]);
             append(parent, node);
         } else if (detail.kind === "attribute") {
             const desired = attributes.get(parent);
@@ -144,8 +160,8 @@ function renderRoot(root, details, property, plan, documentRootDetail = null) {
     // line in Chromium. The BR is a projection-only anchor, not source data.
     for (const detail of details) {
         if (detail.kind !== "text" || detail.sourceOnly || !/[\r\n]$/.test(detail.value)) continue;
-        const node = detail[property];
-        const parent = childContainer(detail.parentNode?.[property] || root);
+        const node = nodesByDetail.get(detail) || detail[property];
+        const parent = childContainer(nodesByDetail.get(detail.parentNode) || detail.parentNode?.[property] || root);
         const ordered = children.get(parent);
         if (!node || ordered?.at(-1) !== node) continue;
         const placeholder = document.createElement("br");
@@ -163,7 +179,8 @@ function renderRoot(root, details, property, plan, documentRootDetail = null) {
         lastDetail.parentNode && !lastDetail.parentNode.parentNode
         ? lastDetail.parentNode : null;
     const rootChildren = children.get(host);
-    if (lastElement?.[property] && rootChildren?.at(-1) === lastElement[property]) {
+    const lastElementNode = nodesByDetail.get(lastElement) || lastElement?.[property];
+    if (lastElementNode && rootChildren?.at(-1) === lastElementNode) {
         const placeholder = document.createElement("br");
         placeholder.setAttribute(breakPlaceholder, String(sourcePosition));
         placeholders.set(lastDetail, placeholder);
@@ -171,6 +188,14 @@ function renderRoot(root, details, property, plan, documentRootDetail = null) {
         operations.added.push(placeholder);
         addedNodes.add(placeholder);
     }
+
+    const attributeChecks = [];
+    for (const [owner, desired] of attributes) for (const attribute of desired.values())
+        attributeChecks.push({ owner, attribute,
+            value: await owner.getAttributeAsync(attribute.name) });
+    if (!planIsCurrent()) return operations;
+
+    for (const [detail, node] of bindings) bind(detail, node, property);
 
     // All final node/attribute lists exist before the first existing node changes.
     if (!previous) host.replaceChildren();
@@ -189,8 +214,8 @@ function renderRoot(root, details, property, plan, documentRootDetail = null) {
         }
     }
     for (const { node, value } of operations.updated) node.data = value;
-    for (const [owner, desired] of attributes) for (const attribute of desired.values()) {
-        if (owner.getAttribute(attribute.name) !== attribute.value)
+    for (const { owner, attribute, value } of attributeChecks) {
+        if (value !== attribute.value)
             owner.setAttribute(attribute.name, attribute.value);
         bind(attribute.detail, owner.getAttributeNode(attribute.name), property);
     }
@@ -210,7 +235,7 @@ function renderRoot(root, details, property, plan, documentRootDetail = null) {
 }
 
 /** Materialize a committed details array through references, without querying either tree. */
-export function renderDOM(editor, plan) {
+export async function renderDOM(editor, plan, isCurrent = () => true) {
     const { editorDetails } = plan;
     const live = editor?.editor?.liveNode || editor?.editor?.element || editor?.liveNode ||
         (editor?.nodeType ? editor : null);
@@ -221,13 +246,13 @@ export function renderDOM(editor, plan) {
     if (live?.ownerDocument) {
         const root = documentRootDetail && live.ownerDocument.documentElement
             ? live.ownerDocument.documentElement : live;
-        result.liveNode = renderRoot(root, editorDetails, "liveNode", plan, documentRootDetail);
+        result.liveNode = await renderRoot(root, editorDetails, "liveNode", plan, documentRootDetail, isCurrent);
     }
     if (detached?.ownerDocument && detached !== live) {
         const root = documentRootDetail && detached.ownerDocument.documentElement
             ? detached.ownerDocument.documentElement : detached;
-        result.detachedNode = renderRoot(root, editorDetails, "detachedNode", plan,
-            documentRootDetail ? documentRootDetail : null);
+        result.detachedNode = await renderRoot(root, editorDetails, "detachedNode", plan,
+            documentRootDetail ? documentRootDetail : null, isCurrent);
     }
     return result;
 }
