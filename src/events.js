@@ -69,7 +69,7 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
     const applyInput = async (event, sourceSelection, next) => {
         sourceSelection = await sourceSelection;
         next = String(await next ?? "");
-        if (next === previous) return;
+        if (controller.signal.aborted || next === previous) return;
         const deletedLength = previous.length - next.length;
         if (deletedLength > 0 && sourceSelection && sourceSelection.start === sourceSelection.end) {
             if (event.inputType?.endsWith("Backward") && sourceSelection.start >= deletedLength)
@@ -88,14 +88,14 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
             }));
             return;
         }
-        await Promise.resolve(update).then(async () => onSelection?.(await readSelection())).catch(error => {
+        await Promise.resolve(update).then(selection).catch(error => {
             element.dispatchEvent(new CustomEvent("editor-error", {
                 bubbles: true, detail: { error }
             }));
         });
     };
     const input = (event, sourceSelection = selectionBeforeInput) => {
-        if (composing) return;
+        if (composing || controller.signal.aborted) return;
         selectionBeforeInput = null;
         // Start capturing the input before another browser event changes the surface.
         const captured = Promise.resolve(sourceSelection).then(selection => read(event, selection));
@@ -103,7 +103,11 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
         inputQueue = inputQueue.then(() => applyInput(event, sourceSelection, captured)).catch(reportError);
         return inputQueue;
     };
-    const selection = async () => onSelection?.(await readSelection());
+    const selection = async () => {
+        if (controller.signal.aborted) return;
+        const current = await readSelection();
+        if (!controller.signal.aborted) return onSelection?.(current);
+    };
     element.addEventListener("keydown", handle(keydown), options);
     element.addEventListener("beforeinput", handle(beforeinput), options);
     element.addEventListener("input", handle(event => input(event)), options);
@@ -120,7 +124,7 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
     element.addEventListener("select", handle(selection), options);
     element.addEventListener("keyup", handle(selection), options);
     element.addEventListener("pointerup", handle(selection), options);
-    if (clearSelection) element.addEventListener("pointerdown", clearSelection, options);
+    if (clearSelection) element.addEventListener("pointerdown", handle(clearSelection), options);
 
     return {
         setValue(value) { previous = String(value ?? ""); },
