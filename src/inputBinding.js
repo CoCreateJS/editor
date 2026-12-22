@@ -528,19 +528,34 @@ function reportQueryObserverError(element, error) {
     }));
 }
 
+const observedRequests = new WeakMap();
+
+async function observeProjection(element, callback) {
+    const request = {};
+    observedRequests.set(element, request);
+    const current = () => observedRequests.get(element) === request;
+    try {
+        return await callback(current);
+    } catch (error) {
+        if (current()) reportQueryObserverError(element, error);
+    } finally {
+        if (current()) observedRequests.delete(element);
+    }
+}
+
 function initializeObservedProjection(element, context = element.ownerDocument) {
     if (queryBindings.has(element)) return Promise.resolve(queryBindings.get(element));
-    const query = element.getAttribute("editor-query");
-    const attribute = element.getAttribute("editor-attribute");
-    const property = element.getAttribute("editor-property");
-    const hasQuery = Boolean(query?.trim());
-    const hasDirectAttribute = Boolean(attribute?.trim()) ||
-        (element.editor?.kind === "attribute" && Boolean(property?.trim()));
-    if (!hasQuery && !(element.editor && hasDirectAttribute)) return;
-    return initEditorQuery(element, {
-        context,
-        query: hasQuery ? query : ""
-    }).catch(error => reportQueryObserverError(element, error));
+    return observeProjection(element, async current => {
+        const query = await element.getAttributeAsync("editor-query");
+        const attribute = await element.getAttributeAsync("editor-attribute");
+        const property = await element.getAttributeAsync("editor-property");
+        if (!current() || queryBindings.has(element)) return;
+        const hasQuery = Boolean(query?.trim());
+        const hasDirectAttribute = Boolean(attribute?.trim()) ||
+            (element.editor?.kind === "attribute" && Boolean(property?.trim()));
+        if (!hasQuery && !(element.editor && hasDirectAttribute)) return;
+        return initEditorQuery(element, { context, query: hasQuery ? query : "" });
+    });
 }
 
 /** Initialize the controls already present when this module is loaded. */
@@ -553,28 +568,30 @@ export function init(root = globalThis.document) {
 
 function reinitializeObservedQuery(mutation) {
     const element = mutation.target;
-    const query = element.getAttribute("editor-query");
-    if (!query?.trim()) return;
-    initEditorQuery(element, {
-        context: element.ownerDocument,
-        query
-    }).catch(error => reportQueryObserverError(element, error));
+    return observeProjection(element, async current => {
+        const query = await element.getAttributeAsync("editor-query");
+        if (!current() || !query?.trim()) return;
+        return initEditorQuery(element, { context: element.ownerDocument, query });
+    });
 }
 
 function refreshObservedProjection(mutation) {
     const element = mutation.target;
-    if (!element.getAttribute("editor-query")?.trim()) return;
-    if (mutation.attributeName === "editor-attribute" &&
-        !element.getAttribute("editor-attribute")?.trim()) return;
-    if (mutation.attributeName === "editor-property" &&
-        (!element.getAttribute("editor-property")?.trim() ||
-            element.getAttribute("editor-attribute")?.trim().toLowerCase() !== "style")) return;
-    refreshEditorQuery(element).catch(error => reportQueryObserverError(element, error));
+    return observeProjection(element, async current => {
+        if (!(await element.getAttributeAsync("editor-query"))?.trim()) return;
+        if (mutation.attributeName === "editor-attribute" &&
+            !(await element.getAttributeAsync("editor-attribute"))?.trim()) return;
+        if (mutation.attributeName === "editor-property" &&
+            (!(await element.getAttributeAsync("editor-property"))?.trim() ||
+                (await element.getAttributeAsync("editor-attribute"))?.trim().toLowerCase() !== "style")) return;
+        if (current()) return refreshEditorQuery(element);
+    });
 }
 
 function uninitializeRemovedElement(mutation) {
     if (mutation.move) return;
     const element = mutation.target;
+    observedRequests.delete(element);
     uninitEditorQuery(element);
     uninitEditorInput(element);
 }
