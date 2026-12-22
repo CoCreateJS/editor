@@ -61,10 +61,11 @@ function bindElementSetValue(element) {
         const source = editorSource(value);
         if (!this.editor?.initialized) {
             const generation = ++binding.generation;
+            original.call(this, source, dispatch);
+            if (generation !== binding.generation) return;
             binding.pendingValue = source;
             binding.hasPending = true;
             return (async () => {
-                await original.call(this, source, dispatch);
                 const current = typeof this.getValue === "function" ? await this.getValue() : this.value;
                 if (generation !== binding.generation || !binding.hasPending) return;
                 binding.pendingValue = editorSource(current ?? source);
@@ -80,7 +81,8 @@ function bindElementSetValue(element) {
         if (update && typeof update.then === "function") {
             return update.then(() => original.call(this, source, dispatch));
         }
-        return original.call(this, source, dispatch);
+        original.call(this, source, dispatch);
+        return update;
     };
 
     binding.setValue = setValue;
