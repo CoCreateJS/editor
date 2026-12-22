@@ -213,11 +213,12 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
     async function init(root = globalThis.document) {
         if (!root?.querySelectorAll) return [];
         const selector = ":is([editor], [contenteditable], input[crdt='true'], textarea[crdt='true']):not([contenteditable='false']):not([editor-query])";
-        const elements = [...root.querySelectorAll(selector)].filter(element => {
-            if (element.tagName !== "INPUT") return true;
-            return ["", "text", "search", "tel", "url", "email"]
-                .includes(element.getAttribute("type")?.toLowerCase() || "");
-        });
+        const elements = [];
+        for (const element of root.querySelectorAll(selector)) {
+            if (element.tagName !== "INPUT" || ["", "text", "search", "tel", "url", "email"]
+                .includes((await element.getAttributeAsync("type"))?.toLowerCase() || ""))
+                elements.push(element);
+        }
         return Promise.all(elements.map(element => initEditor(element)));
     }
 
