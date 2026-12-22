@@ -226,7 +226,7 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
         const elements = [];
         for (const element of root.querySelectorAll(selector)) {
             if (element.tagName !== "INPUT" || ["", "text", "search", "tel", "url", "email"]
-                .includes((await element.getAttributeAsync("type"))?.toLowerCase() || ""))
+                .includes((element.getAttribute("type"))?.toLowerCase() || ""))
                 elements.push(element);
         }
         return Promise.all(elements.map(element => initEditor(element)));
