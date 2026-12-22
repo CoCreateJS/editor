@@ -27,12 +27,12 @@ function nextLiveSibling(details, detail, parent) {
     return parent?.lastChild || null;
 }
 
-function decodeAttribute(detail, element) {
+async function decodeAttribute(detail, element) {
     const template = element.ownerDocument.createElement("template");
     template.innerHTML = "<span " + detail.value + "></span>";
     const parsed = template.content.firstElementChild;
     if (!parsed || !detail.name || !parsed.hasAttribute(detail.name)) return null;
-    return parsed.getAttribute(detail.name);
+    return parsed.getAttributeAsync(detail.name);
 }
 
 function removeDetail(detail) {
@@ -46,11 +46,11 @@ function removeDetail(detail) {
     detail.liveNode?.remove?.();
 }
 
-function updateDetail(detail) {
+async function updateDetail(detail) {
     if (detail.kind === "attribute") {
         const element = detail.parentNode?.liveNode;
         if (!element || !detail.name) return;
-        const value = decodeAttribute(detail, element);
+        const value = await decodeAttribute(detail, element);
         if (value === null) element.removeAttribute(detail.name);
         else element.setAttribute(detail.name, value);
         const attribute = element.getAttributeNode(detail.name);
@@ -72,11 +72,11 @@ function createNode(detail, document) {
     return null;
 }
 
-function addDetail(detail, details, editor) {
+async function addDetail(detail, details, editor) {
     if (detail.kind === "attribute") {
         const parent = parentNode(detail, editor);
         if (!parent || !detail.name) return;
-        const value = decodeAttribute(detail, parent);
+        const value = await decodeAttribute(detail, parent);
         if (value !== null) {
             parent.setAttribute(detail.name, value);
             const attribute = parent.getAttributeNode(detail.name);
@@ -99,17 +99,17 @@ function addDetail(detail, details, editor) {
  * Apply a completed details transaction to the already-referenced live nodes.
  * This is an internal update step, not a user-facing editor API.
  */
-export function renderEditor(editor, { editorDetails, removed = [], edited = [], added = [] }) {
+export async function renderEditor(editor, { editorDetails, removed = [], edited = [], added = [] }) {
     if (!editorDetails.some(detail => detail.liveNode) && !editor?.editor?.liveNode && !editor?.liveNode)
         return;
     const removals = removed.map(item => item.detail || item)
         .sort((a, b) => depth(b) - depth(a));
     for (const detail of removals) removeDetail(detail);
-    for (const { detail } of edited) updateDetail(detail);
+    for (const { detail } of edited) await updateDetail(detail);
 
     const additions = [...added].sort((a, b) =>
         editorDetails.indexOf(a) - editorDetails.indexOf(b));
-    for (const detail of additions) addDetail(detail, editorDetails, editor);
+    for (const detail of additions) await addDetail(detail, editorDetails, editor);
 }
 
 export default renderEditor;
