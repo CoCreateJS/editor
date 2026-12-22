@@ -36,7 +36,7 @@ function load(type, loaders, cache) {
     return cache.get(type);
 }
 
-function store(editor, state) {
+export function storeEditorDetails(editor, state) {
     assertEditorKey(editor);
     detailsByEditor.set(editor, state.details);
     if (state.update) updatesByEditor.set(editor, state.update);
@@ -99,15 +99,15 @@ export async function createCodeEditor(source, language, editor = null) {
 }
 
 export async function parseAndStoreEditorDetails(editor, source) {
-    return store(editor, await createDOMEditor(source, editor));
+    return storeEditorDetails(editor, await createDOMEditor(source, editor));
 }
 
 export async function parseAndStoreMarkdownDetails(editor, source) {
-    return store(editor, await createMarkdownEditor(source, editor));
+    return storeEditorDetails(editor, await createMarkdownEditor(source, editor));
 }
 
 export async function parseAndStoreCodeDetails(editor, source, language) {
-    return store(editor, await createCodeEditor(source, language, editor));
+    return storeEditorDetails(editor, await createCodeEditor(source, language, editor));
 }
 
 export function getStoredEditorDetails(editor) {

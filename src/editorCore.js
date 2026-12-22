@@ -1,8 +1,8 @@
 import { createEditorEvents, bindEditorInput } from "./events.js";
 import { getSelection } from "./selection.js";
 import { updateStoredEditorDetails, getStoredEditorDetails, deleteStoredEditorDetails,
-    parseAndStoreEditorDetails, parseAndStoreMarkdownDetails,
-    parseAndStoreCodeDetails, loadEditor, updateEditorDetails } from "./editors/index.js";
+    createDOMEditor, createMarkdownEditor,
+    createCodeEditor, storeEditorDetails, loadEditor, updateEditorDetails } from "./editors/index.js";
 
 function readSource(element, external = true) {
     if (typeof element.editor?.getSource === "function") return element.editor.getSource();
@@ -58,12 +58,13 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
                 ? await initialSource : initialSource);
             if (activeEditors.get(element) !== state) return;
             state.source = source;
-            const detailsPromise = mode === "dom" ? parseAndStoreEditorDetails(element, source)
-                : mode === "markdown" ? parseAndStoreMarkdownDetails(element, source)
-                    : mode === "code" ? parseAndStoreCodeDetails(element, source, language)
+            const detailsPromise = mode === "dom" ? createDOMEditor(source, element)
+                : mode === "markdown" ? createMarkdownEditor(source, element)
+                    : mode === "code" ? createCodeEditor(source, language, element)
                         : undefined;
-            const [module, details] = await Promise.all([modulePromise, detailsPromise]);
-            if (activeEditors.get(element) !== state) return details;
+            const [module, parsed] = await Promise.all([modulePromise, detailsPromise]);
+            if (activeEditors.get(element) !== state) return;
+            const details = parsed ? storeEditorDetails(element, parsed) : undefined;
             state.module = module;
             state.details = details;
             if (element.ownerDocument) module.renderEditor?.(element, source, details);
