@@ -187,9 +187,9 @@ export function initElement(element, { force = false } = {}) {
         setterBinding.pendingValue = undefined;
     }
     const loading = (async () => {
+        const initialSource = editorSource(await readSource(element));
         if (element.tagName !== "INPUT" && element.tagName !== "TEXTAREA" &&
             element.tagName !== "SELECT") {
-            const initialSource = editorSource(await readSource(element));
             element.value = setterBinding?.hasPending ? setterBinding.pendingValue : initialSource;
         }
         const crdtEnabled = element.getAttribute("crdt") === "true";
@@ -199,7 +199,7 @@ export function initElement(element, { force = false } = {}) {
             const engine = await loadCRDT();
             attachCRDTAPI(element, engine);
             const fallback = setterBinding?.hasPending
-                ? setterBinding.pendingValue : editorSource(await readSource(element));
+                ? setterBinding.pendingValue : initialSource;
             const data = crdtOptions(element);
             const localSeed = data.read === "false" && fallback
                 ? { ...data, read: "true", newObject: fallback }
@@ -211,7 +211,7 @@ export function initElement(element, { force = false } = {}) {
         } else {
             clearCRDTAPI(element);
             source = setterBinding?.hasPending
-                ? setterBinding.pendingValue : editorSource(await readSource(element));
+                ? setterBinding.pendingValue : initialSource;
         }
         let details = await editorCore.initEditor(element, { force, source });
         if (setterBinding?.hasPending && (!crdtEnabled || !hasCRDTValue)) {
