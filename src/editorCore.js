@@ -65,8 +65,7 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
         const state = { element, mode, language, source: null, details: null, input: null, ready: null, module: null, pending: [] };
         activeEditors.set(element, state);
         state.ready = (async () => {
-            const source = String(initialSource && typeof initialSource.then === "function"
-                ? await initialSource : initialSource);
+            const source = String(await initialSource);
             if (activeEditors.get(element) !== state) return;
             state.source = source;
             const detailsPromise = mode === "dom" ? createDOMEditor(source, element)
