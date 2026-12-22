@@ -141,23 +141,31 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
         finally { syncingControl = false; }
     };
 
+    let generation = 0;
+    let controlGeneration = 0;
     const writeControl = () => {
-        if (syncingControl || !target || !control) return;
-        const editor = target.editor;
-        if (!editor) return;
-        const value = readControlValue(input);
-        if (mode === "attribute" && property)
-            return reportControlUpdate(input, () => getAttributeEditor(target, name)?.setStyle(property, value));
-        if (mode === "attribute")
-            return reportControlUpdate(input, () => editor.setAttribute?.(name, value));
-        if (mode === "element") {
-            return reportControlUpdate(input, () => editor.setTagName?.(value));
-        }
-        if (mode === "text")
-            return reportControlUpdate(input, () => getTextEditor(target)?.setValue(String(value ?? "")));
+        if (syncingControl || !target?.editor || !control) return;
+        const currentTarget = target;
+        const currentGeneration = generation;
+        const currentControlGeneration = ++controlGeneration;
+        return reportControlUpdate(input, async () => {
+            const result = readControlValue(input);
+            const value = result && typeof result.then === "function" ? await result : result;
+            if (controller.signal.aborted || currentTarget !== target ||
+                currentGeneration !== generation || currentControlGeneration !== controlGeneration) return;
+            const editor = target.editor;
+            if (!editor) return;
+            if (mode === "attribute" && property)
+                return getAttributeEditor(target, name)?.setStyle(property, value);
+            if (mode === "attribute")
+                return editor.setAttribute?.(name, value);
+            if (mode === "element")
+                return editor.setTagName?.(value);
+            if (mode === "text")
+                return getTextEditor(target)?.setValue(String(value ?? ""));
+        });
     };
 
-    let generation = 0;
     const resolve = async () => {
         const currentGeneration = ++generation;
         const nextTarget = initialTarget || await findTarget(context, query);
