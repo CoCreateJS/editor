@@ -81,12 +81,13 @@ export function setDOMSelectionOverride(element, node, sourceOffset, nodeOffset)
 }
 
 /** Normalize Enter to a source newline instead of browser-generated block markup. */
-export function beforeDOMInput(element, event, selection) {
+export async function beforeDOMInput(element, event, selection) {
     const root = liveRoot(element);
     if (!event?.cancelable || event.defaultPrevented || event.isComposing ||
         (event.target !== root && !root?.contains(event.target)) || !selection ||
         !["insertParagraph", "insertLineBreak"].includes(event.inputType)) return;
     event.preventDefault();
+    if (!(await selection)) return;
     const view = root?.ownerDocument?.defaultView;
     const input = view?.InputEvent
         ? new view.InputEvent("input", { bubbles: true, inputType: event.inputType, data: "<br>" })
