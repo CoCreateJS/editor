@@ -106,8 +106,8 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
                 };
                 element.editor.updateText = state.localUpdateText;
             }
-            const inputElement = module.getInputElement?.(element) || element;
-            state.input = bindEditorInput(inputElement, {
+            const inputDocument = element.editor?.liveNode?.ownerDocument || element.ownerDocument;
+            state.input = bindEditorInput(element, {
                 readValue: options.readValue || ((event, selection) => element.ownerDocument
                     ? (module.readInputSource?.(element, event, selection) ?? module.getSource?.(element, event, selection)) ?? readSource(element, false)
                     : readSource(element, false)),
@@ -150,7 +150,7 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
                 },
                 onSelection: async selection => {
                     if (selection && module.setSelection &&
-                        !inputElement.ownerDocument?.getSelection()?.rangeCount)
+                        !inputDocument?.getSelection()?.rangeCount)
                         await module.setSelection(element, selection);
                     if (activeEditors.get(element) !== state) return;
                     events.emit("selection-change", { element, selection });

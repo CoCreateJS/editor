@@ -44,6 +44,37 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
         try { Promise.resolve(callback(...args)).catch(reportError); }
         catch (error) { reportError(error); }
     };
+    const eventSource = event => {
+        const detail = event?.detail;
+        const original = detail?.originalEvent;
+        if (event.target !== element || !original || detail.document !== original.target?.ownerDocument ||
+            detail.target !== original.target || original.type !== event.type) return event;
+        return {
+            originalEvent: original,
+            type: original.type,
+            target: detail.target,
+            relatedTarget: detail.relatedTarget ?? original.relatedTarget,
+            document: detail.document,
+            inputType: original.inputType,
+            data: original.data,
+            editorSelection: original.editorSelection,
+            dataTransfer: original.dataTransfer,
+            clipboardData: original.clipboardData,
+            isComposing: original.isComposing,
+            cancelable: original.cancelable,
+            defaultPrevented: original.defaultPrevented || event.defaultPrevented,
+            key: original.key,
+            shiftKey: original.shiftKey,
+            ctrlKey: original.ctrlKey,
+            altKey: original.altKey,
+            metaKey: original.metaKey,
+            getTargetRanges: original.getTargetRanges?.bind(original),
+            preventDefault() {
+                original.preventDefault();
+                if (event !== original) event.preventDefault();
+            }
+        };
+    };
 
     const captureSelection = event => {
         if (!mapSelection) return null;
@@ -94,7 +125,7 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
             }));
         });
     };
-    const input = (event, sourceSelection = selectionBeforeInput) => {
+    const input = (event, sourceSelection = event?.editorSelection ?? selectionBeforeInput) => {
         if (composing || controller.signal.aborted) return;
         selectionBeforeInput = null;
         // Read synchronous surfaces during this event. Only selection-dependent
@@ -116,14 +147,15 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
         const current = await readSelection();
         if (!controller.signal.aborted) return onSelection?.(current);
     };
-    element.addEventListener("keydown", handle(keydown), options);
-    element.addEventListener("beforeinput", handle(beforeinput), options);
-    element.addEventListener("input", handle(event => input(event)), options);
+    element.addEventListener("keydown", handle(event => keydown(eventSource(event))), options);
+    element.addEventListener("beforeinput", handle(event => beforeinput(eventSource(event))), options);
+    element.addEventListener("input", handle(event => input(eventSource(event))), options);
     element.addEventListener("compositionstart", () => {
         composing = true;
         selectionBeforeComposition = captureSelection();
     }, options);
     element.addEventListener("compositionend", event => {
+        event = eventSource(event);
         composing = false;
         const sourceSelection = selectionBeforeComposition;
         selectionBeforeComposition = null;

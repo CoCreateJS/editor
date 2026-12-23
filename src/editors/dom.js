@@ -67,12 +67,6 @@ export async function renderEditor(element, source, details, isCurrent = () => t
     return result;
 }
 
-export function getInputElement(element) {
-    return element?.tagName === "IFRAME"
-        ? element.editor?.liveNode || element.contentDocument?.body
-        : element;
-}
-
 export { getDOMSource as getSource, getDOMSelection as getSelection,
     setDOMSelection as setSelection, clearDOMSelection as clearSelection,
     beforeDOMInput as beforeInput, releaseDOMSource as destroyEditor };
