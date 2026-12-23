@@ -164,3 +164,55 @@ test('multiple pending host setters reconcile the reinitialized editor in invoca
     assert.equal(result.value, 'second');
     assert.ok(result.completed.indexOf('first') < result.completed.indexOf('second'));
 }));
+
+test('a delayed control setter cannot overwrite the value after rebinding to another target', () => fixture.run(async page => {
+    const result = await page.evaluate(async () => {
+        const makeHost = (date, id) => {
+            const host = document.createElement('div');
+            host.id = id;
+            host.setAttribute('editor', 'dom');
+            host.setAttribute('crdt', 'false');
+            host.setAttribute('value', `<p title="${date}">value</p>`);
+            document.body.append(host);
+            return host;
+        };
+        const first = makeHost('2024-01-01', 'first');
+        const second = makeHost('2024-03-03', 'second');
+        await Promise.all([CoCreate.editor.initElement(first), CoCreate.editor.initElement(second)]);
+        const input = document.createElement('input');
+        input.type = 'date';
+        document.body.append(input);
+        const original = input.setValue.bind(input);
+        const calls = [];
+        let started;
+        const delayedStarted = new Promise(resolve => { started = resolve; });
+        input.setValue = async (value, options) => {
+            calls.push(value);
+            if (value === '2024-02-02') {
+                started();
+                await new Promise(resolve => setTimeout(resolve, 80));
+            }
+            return original(value, options);
+        };
+        const oldBinding = await CoCreate.editor.initEditorInput(input, {
+            target: first.querySelector('p'), attribute: 'title'
+        });
+        const firstTarget = first.querySelector('p');
+        firstTarget.setAttribute('title', '2024-02-02');
+        firstTarget.dispatchEvent(new CustomEvent('editor-details-change', { bubbles: true, detail: {} }));
+        await delayedStarted;
+        oldBinding.disconnect();
+        await CoCreate.editor.initEditorInput(input, {
+            target: second.querySelector('p'), attribute: 'title'
+        });
+        await new Promise(resolve => setTimeout(resolve, 120));
+        return { value: input.value, calls,
+            first: await firstTarget.getAttributeAsync('title'),
+            second: await second.querySelector('p').getAttributeAsync('title') };
+    });
+
+    assert.deepEqual(result, {
+        value: '2024-03-03', calls: ['2024-01-01', '2024-02-02', '2024-03-03'],
+        first: '2024-02-02', second: '2024-03-03'
+    });
+}));

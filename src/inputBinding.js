@@ -4,6 +4,8 @@ import observer from "@cocreate/observer";
 import { queryElement, queryElements } from "@cocreate/utils/queryElements";
 
 const bindings = new WeakMap();
+const controlQueues = new WeakMap();
+const syncingControls = new WeakSet();
 const queryBindings = new WeakMap();
 const pendingInputs = new WeakMap();
 const pendingQueries = new WeakMap();
@@ -136,19 +138,22 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
         ? await target?.getAttributeAsync?.(name) ?? ""
         : mode === "element" ? readElementTag(target) : detail?.value || "";
 
-    let controlQueue = Promise.resolve();
     const syncControl = async value => {
         if (!control) return;
         const targetGeneration = generation;
         const writeGeneration = controlGeneration;
-        const pending = controlQueue.then(async () => {
+        const pending = (controlQueues.get(input) || Promise.resolve()).then(async () => {
             if (controller.signal.aborted || targetGeneration !== generation ||
                 writeGeneration !== controlGeneration) return;
             syncingControl = true;
+            syncingControls.add(input);
             try { await input.setValue(value); }
-            finally { syncingControl = false; }
+            finally {
+                syncingControl = false;
+                syncingControls.delete(input);
+            }
         });
-        controlQueue = pending.catch(() => {});
+        controlQueues.set(input, pending.catch(() => {}));
         await pending;
     };
 
@@ -165,7 +170,7 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
             await syncControl(value);
     };
     const writeControl = event => {
-        if (syncingControl && event?.detail?.skip) return;
+        if ((syncingControl || syncingControls.has(input)) && event?.detail?.skip) return;
         if (!target?.editor || !control) return;
         const currentTarget = target;
         const currentGeneration = generation;
