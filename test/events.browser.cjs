@@ -40,6 +40,20 @@ test('native replacement and deletion report positional source operations', () =
     ]);
 }));
 
+test('consecutive input events capture each synchronous source before the next DOM mutation', () => withInput(async page => {
+    await page.evaluate(() => {
+        input.value = 'aXbc';
+        input.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: 'X' }));
+        input.value = 'aXYbc';
+        input.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: 'Y' }));
+    });
+    await page.waitForFunction(() => updates.length === 2);
+    assert.deepEqual(await page.evaluate(() => changes()), [
+        { start: 1, length: 0, value: 'X', string: 'aXbc' },
+        { start: 2, length: 0, value: 'Y', string: 'aXYbc' }
+    ]);
+}));
+
 test('composition emits one edit at the original source selection', () => withInput(async page => {
     await page.evaluate(() => {
         input.setSelectionRange(1, 1);

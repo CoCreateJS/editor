@@ -97,8 +97,16 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
     const input = (event, sourceSelection = selectionBeforeInput) => {
         if (composing || controller.signal.aborted) return;
         selectionBeforeInput = null;
-        // Start capturing the input before another browser event changes the surface.
-        const captured = Promise.resolve(sourceSelection).then(selection => read(event, selection));
+        // Read synchronous surfaces during this event. Only selection-dependent
+        // readers need to wait for an asynchronous selection mapping.
+        let captured;
+        try {
+            captured = sourceSelection?.then
+                ? Promise.resolve(sourceSelection).then(selection => read(event, selection))
+                : Promise.resolve(read(event, sourceSelection));
+        } catch (error) {
+            captured = Promise.reject(error);
+        }
         captured.catch(() => {});
         inputQueue = inputQueue.then(() => applyInput(event, sourceSelection, captured)).catch(reportError);
         return inputQueue;
