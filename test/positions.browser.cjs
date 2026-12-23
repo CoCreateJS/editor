@@ -222,7 +222,7 @@ test('the binding module scans existing controls when their markup causes it to 
         return input.editor === document.querySelector('#initial-host p').getAttributeNode('title').editor;
     }), true);
 }, { markup: `<!doctype html><body>
-    <div id="initial-host" editor="dom" crdt="false">&lt;p title="initial"&gt;text&lt;/p&gt;</div>
+    <div id="initial-host" editor="dom" crdt="false"><p title="initial">text</p></div>
     <input id="initial-control" editor-query="#initial-host p" editor-attribute="title">
 </body>` }));
 
