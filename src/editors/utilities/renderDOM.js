@@ -200,7 +200,15 @@ async function renderRoot(root, details, property, plan, documentRootDetail = nu
     for (const [detail, node] of bindings) bind(detail, node, property);
 
     // All final node/attribute lists exist before the first existing node changes.
-    if (!previous) host.replaceChildren();
+    if (!previous) {
+        const existingHead = document.head;
+        const existingBody = document.body;
+        host.replaceChildren();
+        if (documentRootDetail) {
+            if (children.has(existingHead)) existingHead.replaceChildren();
+            if (children.has(existingBody)) existingBody.replaceChildren();
+        }
+    }
     else {
         // Parent removal only disconnects descendants; referenced survivors are moved below.
         for (const node of previous.nodes) if (!nodes.has(node)) {
