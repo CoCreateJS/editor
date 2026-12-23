@@ -116,6 +116,9 @@ test('host click switches the projected attribute, uninitializes the old binding
         });
         const initial = makeAttribute('initial');
         const clicked = makeAttribute('clicked');
+        let resolveClicked;
+        const clickedReady = new Promise(resolve => { resolveClicked = resolve; });
+        clicked.init = async () => { calls.push('clicked:init'); resolveClicked(); };
         const selectedEditor = { getAttribute(name) { return name === 'class' ? clicked : null; } };
         selected.editor = selectedEditor;
         host.editor = {
@@ -128,7 +131,7 @@ test('host click switches the projected attribute, uninitializes the old binding
         document.body.append(input);
         await window.binding.initEditorQuery(input, { context: document });
         selected.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await clickedReady;
         return [input.editor === clicked, calls];
     }), [true, ['initial:init', 'initial:uninit', 'clicked:init']]);
 }));

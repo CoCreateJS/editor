@@ -285,13 +285,18 @@ test("editor core routes plain text updates without creating editor details", as
         hasAttribute() { return false; }
     }
     const element = new TextSurface();
-    const core = createEditorCore({ updateText: operation => operations.push(operation), eventTarget: null });
+    let resolveSubmitted;
+    const submitted = new Promise(resolve => { resolveSubmitted = resolve; });
+    const core = createEditorCore({ updateText: operation => {
+        operations.push(operation);
+        resolveSubmitted();
+    }, eventTarget: null });
     const details = await core.initEditor(element, { mode: "text" });
     assert.equal(details, undefined);
 
     element.value = "aXbc";
     element.dispatchEvent(new Event("input"));
-    await Promise.resolve();
+    await submitted;
     assert.deepEqual(operations, [{ element, start: 1, length: 0, value: "X" }]);
 
     await core.receiveUpdate({ elements: [element], start: 1, length: 0, value: "X", string: "aXbc" });
@@ -322,10 +327,11 @@ test("local text edits preserve the native surface without editor details", asyn
     const element = new TextSurface();
     const core = createEditorCore({ eventTarget: null });
     const details = await core.initEditor(element, { mode: "text" });
+    const updated = new Promise(resolve => core.events.on("text-update", resolve));
     element.selectionStart = element.selectionEnd = 2;
     element.value = "aXbc";
     element.dispatchEvent(new Event("input"));
-    await Promise.resolve();
+    await updated;
     assert.equal(details, undefined);
     assert.equal(core.getEditorDetails(element), undefined);
     assert.equal(element.value, "aXbc");
