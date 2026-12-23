@@ -51,11 +51,26 @@ function editorSource(value) {
 
 function bindElementSetValue(element) {
     const existing = elementSetValueBindings.get(element);
-    if (existing || typeof element.setValue !== "function") return existing;
+    if (existing) {
+        existing.unbindRequested = false;
+        return existing;
+    }
+    if (typeof element.setValue !== "function") return existing;
 
     const ownDescriptor = Object.getOwnPropertyDescriptor(element, "setValue");
     const original = element.setValue;
-    const binding = { ownDescriptor, setValue: null, pendingValue: undefined, generation: 0, queue: Promise.resolve() };
+    const binding = { ownDescriptor, setValue: null, pendingValue: undefined, generation: 0,
+        pending: 0, unbindRequested: false, queue: Promise.resolve() };
+    const reconcileActiveEditor = async (element, source) => {
+        const active = element.editor;
+        if (!active?.initialized || typeof active.getSource !== "function" ||
+            typeof active.updateText !== "function") return;
+        const current = active.getSource();
+        if (typeof current === "string" && current !== source) {
+            await active.updateText({ start: 0, length: current.length, value: source });
+            if (element.editor !== active || !active.initialized) return;
+        }
+    };
     const applyValue = async function (value, dispatch) {
         if (value == null || value === "$false") return await original.call(this, value, dispatch);
 
@@ -63,7 +78,10 @@ function bindElementSetValue(element) {
         if (!this.editor?.initialized) {
             const generation = ++binding.generation;
             await original.call(this, source, dispatch);
-            if (generation !== binding.generation) return;
+            if (generation !== binding.generation) {
+                await reconcileActiveEditor(this, source);
+                return;
+            }
             binding.pendingValue = source;
             return;
         }
@@ -75,12 +93,19 @@ function bindElementSetValue(element) {
             : undefined;
 
         await update;
-        return await original.call(this, source, dispatch);
+        const result = await original.call(this, source, dispatch);
+        await reconcileActiveEditor(this, source);
+        return result;
     };
     const setValue = function (value, dispatch) {
+        binding.pending++;
         const pending = binding.queue.then(() => applyValue.call(this, value, dispatch));
         binding.queue = pending.catch(() => undefined);
-        return pending;
+        return pending.finally(() => {
+            binding.pending--;
+            if (!binding.pending && binding.unbindRequested && !element.editor?.initialized)
+                unbindElementSetValue(element);
+        });
     };
 
     binding.setValue = setValue;
@@ -92,6 +117,10 @@ function bindElementSetValue(element) {
 function unbindElementSetValue(element) {
     const binding = elementSetValueBindings.get(element);
     if (!binding || element.setValue !== binding.setValue) return;
+    if (binding.pending) {
+        binding.unbindRequested = true;
+        return;
+    }
     if (binding.ownDescriptor) Object.defineProperty(element, "setValue", binding.ownDescriptor);
     else delete element.setValue;
     elementSetValueBindings.delete(element);
@@ -193,6 +222,9 @@ export function initElement(element, { force = false } = {}) {
         setterBinding.pendingValue = undefined;
     }
     const loading = (async () => {
+        // Let host writes already queued at initialization begin finish before
+        // reading the source used to construct the new active editor.
+        if (setterBinding) await setterBinding.queue;
         const initialSource = editorSource(await readSource(element));
         if (element.editor.loading !== loading) return;
         const nativeValue = element.tagName === "INPUT" || element.tagName === "TEXTAREA" || element.tagName === "SELECT";

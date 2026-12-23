@@ -90,3 +90,77 @@ test('overlapping host setValue calls preserve invocation order', () => fixture.
     assert.equal(result.source, 'second');
     assert.equal(result.value, 'second');
 }));
+
+test('a host setter completing across destruction and reinitialization reconciles the active editor', () => fixture.run(async page => {
+    const result = await page.evaluate(async () => {
+        const host = document.createElement('div');
+        host.setAttribute('editor', 'text');
+        host.setAttribute('crdt', 'false');
+        host.setAttribute('value', 'initial');
+        document.body.append(host);
+        const original = host.setValue.bind(host);
+        let delay = false;
+        let started;
+        const startedPromise = new Promise(resolve => { started = resolve; });
+        host.setValue = async (value, dispatch) => {
+            if (delay && value === 'pending') {
+                started();
+                await new Promise(resolve => setTimeout(resolve, 35));
+            }
+            return original(value, dispatch);
+        };
+        await CoCreate.editor.initElement(host);
+
+        delay = true;
+        const pending = host.setValue('pending');
+        await startedPromise;
+        CoCreate.editor.destroyEditor(host);
+        await CoCreate.editor.initElement(host);
+        const reinitialized = host.editor;
+        await pending;
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return {
+            source: host.editor.getSource(),
+            value: await host.getValue(),
+            initialized: host.editor.initialized,
+            activeEditorPreserved: host.editor === reinitialized
+        };
+    });
+
+    assert.deepEqual(result, {
+        source: 'pending', value: 'pending', initialized: true, activeEditorPreserved: true
+    });
+}));
+
+test('multiple pending host setters reconcile the reinitialized editor in invocation order', () => fixture.run(async page => {
+    const result = await page.evaluate(async () => {
+        const host = document.createElement('div');
+        host.setAttribute('editor', 'text');
+        host.setAttribute('crdt', 'false');
+        host.setAttribute('value', 'initial');
+        document.body.append(host);
+        const original = host.setValue.bind(host);
+        const completed = [];
+        let delay = false;
+        host.setValue = async (value, dispatch) => {
+            if (delay && (value === 'first' || value === 'second'))
+                await new Promise(resolve => setTimeout(resolve, value === 'first' ? 35 : 4));
+            const result = await original(value, dispatch);
+            completed.push(value);
+            return result;
+        };
+        await CoCreate.editor.initElement(host);
+        delay = true;
+        const first = host.setValue('first');
+        const second = host.setValue('second');
+        await new Promise(resolve => setTimeout(resolve, 5));
+        CoCreate.editor.destroyEditor(host);
+        await CoCreate.editor.initElement(host);
+        await Promise.all([first, second]);
+        return { source: host.editor.getSource(), value: await host.getValue(), completed };
+    });
+
+    assert.equal(result.source, 'second');
+    assert.equal(result.value, 'second');
+    assert.ok(result.completed.indexOf('first') < result.completed.indexOf('second'));
+}));
