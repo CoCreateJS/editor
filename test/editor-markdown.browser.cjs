@@ -31,6 +31,10 @@ async function fixture(run, source = '') {
     try {
         await page.goto(origin);
         await page.evaluate(async source => {
+            const nativeGetAttribute = Element.prototype.getAttribute;
+            Element.prototype.getAttributeAsync ||= async function (name) {
+                return nativeGetAttribute.call(this, name);
+            };
             const { createEditorCore } = await import('/editorCore.js');
             const markdown = await import('/editors/markdown.js');
             window.core = createEditorCore({ eventTarget: window });
@@ -45,6 +49,8 @@ async function fixture(run, source = '') {
             window.operations = [];
             window.lastSource = source;
             core.events.on('editor-update', ({ result }) => { lastSource = result.source; });
+            window.editorUpdateCount = 0;
+            core.events.on('editor-update', () => { editorUpdateCount++; });
             window.snapshot = () => ({
                 source: editor.editor.getSource(),
                 storedSource: (core.getEditorDetails(editor) || []).map(detail => detail.value).join(''),
@@ -64,17 +70,32 @@ async function fixture(run, source = '') {
     } finally { await page.close(); }
 }
 
+async function typeAndWait(page, value) {
+    const before = await page.evaluate(() => editorUpdateCount);
+    await page.keyboard.type(value);
+    await page.waitForFunction(({ before, expected }) => editorUpdateCount >= before + expected &&
+        (core.getEditorDetails(editor) || []).map(detail => detail.value).join('') === editor.editor.getSource(),
+        { before, expected: [...value].length });
+}
+
+async function pressAndWait(page, key) {
+    const before = await page.evaluate(() => editorUpdateCount);
+    await page.keyboard.press(key);
+    await page.waitForFunction(before => editorUpdateCount > before &&
+        (core.getEditorDetails(editor) || []).map(detail => detail.value).join('') === editor.editor.getSource(), before);
+}
+
 test('typing a heading marker, its space, and text promotes the line once to h1', async () => {
     await fixture(async page => {
         await page.evaluate(() => selectSource(0));
-        await page.keyboard.type('#');
+        await typeAndWait(page, '#');
         let result = await page.evaluate(() => snapshot());
         assert.equal(result.source, '#');
         assert.equal(result.storedSource, result.source);
         assert.equal(await page.locator('h1').count(), 0);
         assert.equal(await page.locator('p').textContent(), '#');
 
-        await page.keyboard.type(' ');
+        await typeAndWait(page, ' ');
         result = await page.evaluate(() => snapshot());
         assert.equal(result.source, '# ');
         assert.equal(result.storedSource, result.source);
@@ -82,9 +103,9 @@ test('typing a heading marker, its space, and text promotes the line once to h1'
         assert.equal(await page.locator('p').textContent(), '# ');
         assert.equal(result.selection.start, 2);
 
-        await page.keyboard.type('T');
+        await typeAndWait(page, 'T');
         assert.equal(await page.locator('h1').count(), 1);
-        await page.keyboard.type('itle');
+        await typeAndWait(page, 'itle');
         result = await page.evaluate(() => snapshot());
         assert.equal(result.source, '# Title');
         assert.equal(result.storedSource, result.source);
@@ -97,12 +118,12 @@ test('typing a heading marker, its space, and text promotes the line once to h1'
 test('double heading markers stay visible through their space and then produce h2', async () => {
     await fixture(async page => {
         await page.evaluate(() => selectSource(0));
-        await page.keyboard.type('## ');
+        await typeAndWait(page, '## ');
         let result = await page.evaluate(() => snapshot());
         assert.equal(result.source, '## ');
         assert.equal(await page.locator('h1,h2').count(), 0);
         assert.equal(await page.locator('p').textContent(), '## ');
-        await page.keyboard.type('Heading');
+        await typeAndWait(page, 'Heading');
         result = await page.evaluate(() => snapshot());
         assert.equal(result.source, '## Heading');
         assert.equal(result.storedSource, result.source);
@@ -115,7 +136,7 @@ test('double heading markers stay visible through their space and then produce h
 test('a heading stays single when typing hash characters into its visible content', async () => {
     await fixture(async page => {
         await page.evaluate(() => selectSource(2));
-        await page.keyboard.type('# ');
+        await typeAndWait(page, '# ');
         const result = await page.evaluate(() => snapshot());
         assert.equal(result.source, '# # Heading');
         assert.equal(result.storedSource, result.source);
@@ -128,9 +149,9 @@ test('a heading stays single when typing hash characters into its visible conten
 test('heading marker edits reparse: adding one promotes and removing it returns a paragraph', async () => {
     await fixture(async page => {
         await page.evaluate(() => selectSource(0));
-        await page.keyboard.type('# ');
+        await typeAndWait(page, '# ');
         assert.equal(await page.locator('h1').count(), 0);
-        await page.keyboard.type('T');
+        await typeAndWait(page, 'T');
         assert.equal(await page.locator('h1').count(), 1);
         await page.evaluate(() => core.receiveUpdate({ elements: [editor], start: 0, length: 2, value: '' }));
         let result = await page.evaluate(() => snapshot());
@@ -144,7 +165,7 @@ test('heading marker edits reparse: adding one promotes and removing it returns 
 test('Markdown edits preserve selection and synchronize new details on incoming CRDT updates', async () => {
     await fixture(async page => {
         await page.evaluate(() => selectSource(9));
-        await page.keyboard.type('X');
+        await typeAndWait(page, 'X');
         let result = await page.evaluate(() => snapshot());
         assert.equal(result.source, '# HeadingX');
         assert.equal(result.storedSource, result.source);
@@ -161,19 +182,19 @@ test('Markdown edits preserve selection and synchronize new details on incoming 
 test('Enter creates a source newline, places the caret on the next line, and backspace joins lines', async () => {
     await fixture(async page => {
         await page.evaluate(() => selectSource(9));
-        await page.keyboard.press('Enter');
+        await pressAndWait(page, 'Enter');
         let result = await page.evaluate(() => snapshot());
         assert.equal(result.source, '# Heading\n');
         assert.equal(result.selection.start, 10);
-        await page.keyboard.type('Next');
+        await typeAndWait(page, 'Next');
         result = await page.evaluate(() => snapshot());
         assert.equal(result.source, '# Heading\nNext');
         assert.equal(result.selection.start, 14);
-        await page.keyboard.press('Backspace');
-        await page.keyboard.press('Backspace');
-        await page.keyboard.press('Backspace');
-        await page.keyboard.press('Backspace');
-        await page.keyboard.press('Backspace');
+        await pressAndWait(page, 'Backspace');
+        await pressAndWait(page, 'Backspace');
+        await pressAndWait(page, 'Backspace');
+        await pressAndWait(page, 'Backspace');
+        await pressAndWait(page, 'Backspace');
         result = await page.evaluate(() => snapshot());
         assert.equal(result.source, '# Heading');
         assert.equal(result.storedSource, result.source);
@@ -256,7 +277,7 @@ test('fenced HTML uses the code tokenizer and remains editable as Markdown sourc
         assert.equal(initial.codeText, '<div class="card">Hello</div>\n');
 
         await page.evaluate(position => selectSource(position), source.indexOf('Hello') + 2);
-        await page.keyboard.type('X');
+        await typeAndWait(page, 'X');
         const edited = await page.evaluate(() => ({
             source: editor.editor.getSource(),
             text: editor.querySelector('pre code')?.textContent,
@@ -279,7 +300,7 @@ test('table cell text maps back to its Markdown source range when edited', async
     const source = '| A | B |\n| --- | --- |\n| one | two |';
     await fixture(async page => {
         await page.evaluate(position => selectSource(position), source.indexOf('one') + 1);
-        await page.keyboard.type('X');
+        await typeAndWait(page, 'X');
         const result = await page.evaluate(() => snapshot());
         assert.equal(result.source, '| A | B |\n| --- | --- |\n| oXne | two |');
         assert.equal(result.storedSource, result.source);
