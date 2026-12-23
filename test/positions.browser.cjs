@@ -221,9 +221,6 @@ test('iframe host clicks use the forwarded target without changing query resolut
             const check = () => input.editor === null ? resolve() : requestAnimationFrame(check);
             check();
         });
-        paragraph.dispatchEvent(new frame.contentWindow.MouseEvent('click', {
-            bubbles: true, composed: true
-        }));
         return state;
     });
     assert.equal(paragraphState.paragraphExists, true);
@@ -233,6 +230,7 @@ test('iframe host clicks use the forwarded target without changing query resolut
     assert.equal(paragraphState.getAttributeAsync, true);
     assert.equal(paragraphState.getValue, true);
     assert.equal(paragraphState.setValue, true);
+    await page.frameLocator('#frame').locator('p.inside').click();
     await page.waitForFunction(() => input.value === 'inside');
     assert.equal(await page.evaluate(() => input.editor === frame.contentDocument.querySelector('p').getAttributeNode('class').editor), true);
 }));
