@@ -101,6 +101,24 @@ test('initial DOM comes from details, including broken source text, void nodes, 
     });
 });
 
+test('DOM Enter replaces a selection with a source break and restores the caret', async () => {
+    await fixture('<p>ab</p>', async page => {
+        await page.evaluate(() => {
+            const text = editor.querySelector('p').firstChild;
+            const range = document.createRange();
+            range.setStart(text, 1);
+            range.collapse(true);
+            const selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+            editor.focus();
+        });
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => sourceOf() === '<p>a<br>b</p>');
+        assert.equal(await page.evaluate(() => sourceOf()), '<p>a<br>b</p>');
+    });
+});
+
 test('a character insertion updates the existing text detail and both existing Text nodes', async () => {
     await fixture('<main><p>Hello world</p><i>tail</i></main>', async page => {
         assert.deepEqual(await page.evaluate(async () => {

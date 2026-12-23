@@ -87,12 +87,14 @@ export async function beforeDOMInput(element, event, selection) {
         (event.target !== root && !root?.contains(event.target)) || !selection ||
         !["insertParagraph", "insertLineBreak"].includes(event.inputType)) return;
     event.preventDefault();
-    if (!(await selection)) return;
+    selection = await selection;
+    if (!selection) return;
     const view = root?.ownerDocument?.defaultView;
     const input = view?.InputEvent
         ? new view.InputEvent("input", { bubbles: true, inputType: event.inputType, data: "<br>" })
         : new (view?.Event || globalThis.Event)("input", { bubbles: true });
     if (!("inputType" in input)) Object.defineProperty(input, "inputType", { value: event.inputType });
+    Object.defineProperty(input, "editorSelection", { value: selection });
     root.dispatchEvent(input);
 }
 
