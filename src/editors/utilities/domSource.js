@@ -33,6 +33,7 @@ function renderedOffset(detail, offset) {
 export function bindDOMSource(element, details) {
     const state = states.get(element) || {};
     state.details = details;
+    delete state.source;
     const root = liveRoot(element);
     const Observer = root?.ownerDocument?.defaultView?.MutationObserver;
     if (!state.observer && Observer) {
@@ -46,8 +47,10 @@ export function bindDOMSource(element, details) {
 }
 
 export function releaseDOMSource(element) {
-    states.get(element)?.observer?.disconnect();
-    states.delete(element);
+    const state = states.get(element);
+    if (!state) return;
+    state.observer?.disconnect();
+    states.set(element, { source: sourceOf(state.details) });
 }
 
 function localText(detail) {
@@ -103,6 +106,7 @@ export function getDOMSource(element, event, selection) {
     const root = liveRoot(element);
     const state = states.get(element);
     if (!state) return root?.innerHTML || "";
+    if (!state.details) return state.source ?? "";
     const before = sourceOf(state.details);
     if (event?.target && event.target !== root && !root?.contains(event.target)) return before;
     let value;
@@ -213,7 +217,7 @@ function endOf(detail, details) {
 export async function getDOMSelection(element, range) {
     const root = liveRoot(element);
     const state = states.get(element), native = root?.ownerDocument?.getSelection();
-    if (!state || !native) return null;
+    if (!state?.details || !native) return null;
     if (!native.rangeCount) return root.ownerDocument.activeElement === root ? state.selection?.source || null : null;
     if (!root.contains(native.anchorNode) || !root.contains(native.focusNode)) return null;
     const collapsed = !range || (range.startContainer === range.endContainer && range.startOffset === range.endOffset);
@@ -246,7 +250,7 @@ export async function getDOMSelection(element, range) {
 export async function setDOMSelection(element, source) {
     const root = liveRoot(element);
     const state = states.get(element), native = root?.ownerDocument?.getSelection();
-    if (!state || !native) return false;
+    if (!state?.details || !native) return false;
     if (state.selectionOverride) {
         const { node, sourceOffset, nodeOffset } = state.selectionOverride;
         state.selectionOverride = null;

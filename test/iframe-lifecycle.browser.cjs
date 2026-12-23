@@ -146,3 +146,41 @@ test('initElement keeps the live full-document iframe and emits ready once', () 
         value: '<!doctype html><html><head><title>source</title></head><body><p>value</p></body></html>'});
 }));
 
+test('destroy and reinitialize keeps Editor-only caret placeholders out of DOM source', () => fixture.run(async page => {
+    const result = await page.evaluate(async () => {
+        const outputs = [];
+        for (const kind of ['dom', 'iframe']) {
+            const host = kind === 'dom' ? document.createElement('div') : document.createElement('iframe');
+            host.setAttribute('editor', 'dom');
+            host.setAttribute('crdt', 'false');
+            if (kind === 'dom') host.setAttribute('value', '<p>start</p>');
+            else host.srcdoc = '<p>start</p>';
+            const loaded = kind === 'iframe'
+                ? new Promise(resolve => host.addEventListener('load', resolve, { once: true })) : null;
+            document.body.append(host);
+            if (loaded) await loaded;
+            await CoCreate.editor.initElement(host);
+            const first = host.editor.getSource();
+            CoCreate.editor.destroyEditor(host);
+            const afterDestroy = host.editor.getSource();
+            await CoCreate.editor.initElement(host);
+            const detail = host.editor.nodes.find(node => node.kind === 'element' && node.tag === 'p');
+            const live = kind === 'iframe' ? host.contentDocument.querySelector('p') : host.querySelector('p');
+            outputs.push({
+                kind, first, afterDestroy, afterReinit: host.editor.getSource(),
+                details: host.editor.nodes.filter(node => node.kind === 'element' && node.tag === 'p').length,
+                detailMatches: detail?.liveNode === live
+            });
+            CoCreate.editor.destroyEditor(host);
+            host.remove();
+        }
+        return outputs;
+    });
+    for (const value of result) {
+        assert.equal(value.first, '<p>start</p>');
+        assert.equal(value.afterDestroy, '<p>start</p>');
+        assert.equal(value.afterReinit, '<p>start</p>');
+        assert.equal(value.details, 1);
+        assert.equal(value.detailMatches, true);
+    }
+}));
