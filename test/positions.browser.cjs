@@ -183,23 +183,42 @@ test('removed query inputs stop submitting edits to the source', () => withDOM(a
 }));
 
 test('iframe host clicks use the forwarded target without changing query resolution', () => fixture.run(async page => {
-    await page.evaluate(async () => {
+    const paragraphState = await page.evaluate(async () => {
         window.frame = document.createElement('iframe');
         frame.id = 'frame';
         document.body.append(frame);
+        if (frame.contentDocument.readyState !== 'complete')
+            await new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+        frame.contentDocument.open();
+        frame.contentDocument.write('<!doctype html><html><body><p class="inside">frame</p></body></html>');
+        frame.contentDocument.close();
         frame.setAttribute('editor', 'dom');
         frame.setAttribute('crdt', 'false');
-        frame.setAttribute('value', '<p class="inside">frame</p>');
         await CoCreate.editor.initElement(frame);
+        const paragraph = frame.contentDocument.querySelector('p');
+        const state = {
+            paragraphExists: !!paragraph,
+            editorAttached: paragraph?.editor?.element === paragraph,
+            getAttributeAsync: paragraph?.getAttributeAsync === Element.prototype.getAttributeAsync,
+            getValue: paragraph?.getValue === HTMLElement.prototype.getValue,
+            setValue: paragraph?.setValue === HTMLElement.prototype.setValue
+        };
         window.input = document.createElement('input');
         input.setAttribute('editor-query', '#frame');
         input.setAttribute('editor-attribute', 'class');
         document.body.append(input);
         await CoCreate.editor.initEditorQuery(input);
-        frame.dispatchEvent(new CustomEvent('click', {
-            detail: { target: frame.contentDocument.querySelector('p') }, bubbles: true
+        paragraph.dispatchEvent(new frame.contentWindow.MouseEvent('click', {
+            bubbles: true, composed: true
         }));
+        return state;
     });
+    assert.equal(paragraphState.paragraphExists, true);
+    assert.equal(paragraphState.editorAttached, true,
+        'the live iframe paragraph remains associated with its Editor detail');
+    assert.equal(paragraphState.getAttributeAsync, true);
+    assert.equal(paragraphState.getValue, true);
+    assert.equal(paragraphState.setValue, true);
     await page.waitForFunction(() => input.value === 'inside');
     assert.equal(await page.evaluate(() => input.editor === frame.contentDocument.querySelector('p').getAttributeNode('class').editor), true);
 }));
