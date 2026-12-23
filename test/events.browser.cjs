@@ -149,6 +149,22 @@ test('beforeinput and keyboard hooks receive the source selection', () => withIn
     }), [['keydown', 1, 2], ['beforeinput', 1, 2]]);
 }));
 
+test('beforeinput cancellation remains synchronous during native dispatch', () => withInput(async page => {
+    assert.deepEqual(await page.evaluate(() => {
+        binding.disconnect();
+        let observed = false;
+        binding = attach({ beforeInput: event => {
+            event.preventDefault();
+            observed = event.defaultPrevented;
+        } });
+        const event = new InputEvent('beforeinput', {
+            bubbles: true, cancelable: true, inputType: 'insertParagraph'
+        });
+        const dispatchResult = input.dispatchEvent(event);
+        return [observed, event.defaultPrevented, dispatchResult];
+    }), [true, true, false]);
+}));
+
 test('the event hub supports unsubscribe and selective clearing', () => withInput(async page => {
     assert.deepEqual(await page.evaluate(() => {
         const events = createEditorEvents(), calls = [];

@@ -110,7 +110,11 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
                     ? (module.readInputSource?.(element, event, selection) ?? module.getSource?.(element, event, selection)) ?? readSource(element, false)
                     : readSource(element, false)),
                 mapSelection: mode === "text" || !!module.getSelection,
-                getSelection: async event => (await module.getSelection?.(element, event?.getTargetRanges?.()[0])) ?? getSelection(element),
+                getSelection: event => {
+                    const selection = module.getSelection?.(element, event?.getTargetRanges?.()[0]);
+                    if (mode === "dom") return selection.then(value => value ?? getSelection(element));
+                    return selection ?? getSelection(element);
+                },
                 clearSelection: () => module.clearSelection?.(element),
                 beforeInput: (event, selection) => module.beforeInput?.(element, event, selection),
                 keyDown: (event, selection) => module.keyDown?.(element, event, selection),
