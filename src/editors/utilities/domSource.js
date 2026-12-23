@@ -232,8 +232,12 @@ export async function getDOMSelection(element, range) {
         }
         return offset ? sourceOf(state.details).length : 0;
     };
-    const anchor = range ? await point(range.startContainer, range.startOffset) : await point(native.anchorNode, native.anchorOffset);
-    const head = range ? await point(range.endContainer, range.endOffset) : await point(native.focusNode, native.focusOffset);
+    const anchorNode = range?.startContainer || native.anchorNode;
+    const anchorOffset = range?.startOffset ?? native.anchorOffset;
+    const focusNode = range?.endContainer || native.focusNode;
+    const focusOffset = range?.endOffset ?? native.focusOffset;
+    const anchor = await point(anchorNode, anchorOffset);
+    const head = await point(focusNode, focusOffset);
     return { start: Math.min(anchor, head), end: Math.max(anchor, head), anchor, head };
 }
 
