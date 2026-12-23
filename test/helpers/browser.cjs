@@ -57,6 +57,8 @@ async function startBrowser({ bundle = false } = {}) {
         async run(callback, { markup } = {}) {
             const page = await browser.newPage();
             page.setDefaultTimeout(5000);
+            await page.route(/https:\/\/(?:ipapi\.co|ip-api\.com|ipwho\.is)\//,
+                route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
             const errors = [];
             const requests = [];
             page.on('pageerror', error => errors.push(error.message));
