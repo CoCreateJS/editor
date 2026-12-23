@@ -186,19 +186,29 @@ test('iframe host clicks use the forwarded target without changing query resolut
     const paragraphState = await page.evaluate(async () => {
         window.frame = document.createElement('iframe');
         frame.id = 'frame';
+        frame.srcdoc = '<!doctype html><html><head></head><body><p class="inside">frame</p></body></html>';
+        const loaded = new Promise(resolve => {
+            const check = () => frame.contentDocument?.URL === 'about:srcdoc'
+                ? resolve() : frame.addEventListener('load', check, { once: true });
+            frame.addEventListener('load', check, { once: true });
+        });
         document.body.append(frame);
-        if (frame.contentDocument.readyState !== 'complete')
-            await new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
-        frame.contentDocument.open();
-        frame.contentDocument.write('<!doctype html><html><body><p class="inside">frame</p></body></html>');
-        frame.contentDocument.close();
+        await loaded;
+        const relayKey = Symbol.for('CoCreate.utils.iframeRelay');
+        await new Promise(resolve => {
+            const check = () => frame[relayKey]?.documents.has(frame.contentDocument)
+                ? resolve() : requestAnimationFrame(check);
+            check();
+        });
         frame.setAttribute('editor', 'dom');
         frame.setAttribute('crdt', 'false');
         await CoCreate.editor.initElement(frame);
         const paragraph = frame.contentDocument.querySelector('p');
+        const detail = frame.editor.nodes.find(item => item.kind === 'element' && item.tag === 'p');
         const state = {
             paragraphExists: !!paragraph,
-            editorAttached: paragraph?.editor?.element === paragraph,
+            editorAttached: paragraph?.editor === detail,
+            detailOwnedByHost: detail?.element === frame,
             getAttributeAsync: paragraph?.getAttributeAsync === Element.prototype.getAttributeAsync,
             getValue: paragraph?.getValue === HTMLElement.prototype.getValue,
             setValue: paragraph?.setValue === HTMLElement.prototype.setValue
@@ -207,7 +217,10 @@ test('iframe host clicks use the forwarded target without changing query resolut
         input.setAttribute('editor-query', '#frame');
         input.setAttribute('editor-attribute', 'class');
         document.body.append(input);
-        await CoCreate.editor.initEditorQuery(input);
+        await new Promise(resolve => {
+            const check = () => input.editor === null ? resolve() : requestAnimationFrame(check);
+            check();
+        });
         paragraph.dispatchEvent(new frame.contentWindow.MouseEvent('click', {
             bubbles: true, composed: true
         }));
@@ -216,6 +229,7 @@ test('iframe host clicks use the forwarded target without changing query resolut
     assert.equal(paragraphState.paragraphExists, true);
     assert.equal(paragraphState.editorAttached, true,
         'the live iframe paragraph remains associated with its Editor detail');
+    assert.equal(paragraphState.detailOwnedByHost, true);
     assert.equal(paragraphState.getAttributeAsync, true);
     assert.equal(paragraphState.getValue, true);
     assert.equal(paragraphState.setValue, true);
