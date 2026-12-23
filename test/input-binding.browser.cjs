@@ -54,6 +54,16 @@ async function inBrowser(run) {
     try {
         await page.goto(origin);
         await page.evaluate(async () => {
+            Element.prototype.getAttributeAsync = async function (name) {
+                return this.getAttribute(name);
+            };
+            HTMLElement.prototype.getValue = async function () {
+                return this.value ?? this.textContent ?? "";
+            };
+            HTMLElement.prototype.setValue = async function (value) {
+                this.value = String(value ?? "");
+                return this.value;
+            };
             window.binding = await import('/inputBinding.js');
         });
         await run(page);
