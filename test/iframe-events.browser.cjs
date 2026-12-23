@@ -59,3 +59,95 @@ test('iframe host listener cancels the original relayed beforeinput and processe
             source: '<p>a<br>b</p>'
         });
     }));
+
+test('browser Enter edits an iframe DOM source once and keeps the caret through typing', () =>
+    fixture.run(async page => {
+        await page.evaluate(async () => {
+            const frame = document.createElement('iframe');
+            frame.id = 'frame';
+            frame.setAttribute('editor', 'dom');
+            frame.setAttribute('crdt', 'false');
+            frame.srcdoc = '<p>abcd</p>';
+            const loaded = new Promise(resolve => {
+                const check = () => frame.contentDocument?.URL === 'about:srcdoc'
+                    ? resolve() : frame.addEventListener('load', check, { once: true });
+                frame.addEventListener('load', check, { once: true });
+            });
+            document.body.append(frame);
+            await loaded;
+            await CoCreate.editor.initElement(frame);
+            window.frame = frame;
+            window.updates = 0;
+            frame.addEventListener('editor-source-change', () => updates++);
+            const text = frame.contentDocument.querySelector('p').firstChild;
+            const range = frame.contentDocument.createRange();
+            range.setStart(text, 1);
+            range.setEnd(text, 3);
+            const selection = frame.contentWindow.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+        });
+
+        await page.frameLocator('#frame').locator('body').press('Enter');
+        await page.waitForFunction(() => updates === 1);
+        await page.frameLocator('#frame').locator('body').press('x');
+        await page.waitForFunction(() => updates === 2);
+        assert.deepEqual(await page.evaluate(() => ({
+            updates,
+            source: frame.editor.getSource(),
+            text: frame.contentDocument.body.textContent,
+            selectionCollapsed: frame.contentWindow.getSelection().isCollapsed
+        })), {
+            updates: 2,
+            source: '<p>a<br>xd</p>',
+            text: 'axd',
+            selectionCollapsed: true
+        });
+    }));
+
+test('browser Enter at iframe source boundaries and repeated Enter each produce one update', () =>
+    fixture.run(async page => {
+        await page.evaluate(async () => {
+            const frame = document.createElement('iframe');
+            frame.id = 'frame';
+            frame.setAttribute('editor', 'dom');
+            frame.setAttribute('crdt', 'false');
+            frame.srcdoc = '<p>abcd</p>';
+            const loaded = new Promise(resolve => {
+                const check = () => frame.contentDocument?.URL === 'about:srcdoc'
+                    ? resolve() : frame.addEventListener('load', check, { once: true });
+                frame.addEventListener('load', check, { once: true });
+            });
+            document.body.append(frame);
+            await loaded;
+            await CoCreate.editor.initElement(frame);
+            window.frame = frame;
+            window.updates = 0;
+            frame.addEventListener('editor-source-change', () => updates++);
+            window.setFrameCaret = (atEnd = false) => {
+                const paragraph = frame.contentDocument.querySelector('p');
+                const text = atEnd ? paragraph.lastChild : paragraph.firstChild;
+                const range = frame.contentDocument.createRange();
+                range.setStart(text, atEnd ? text.length : 0);
+                range.collapse(true);
+                const selection = frame.contentWindow.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(range);
+                frame.contentDocument.body.focus();
+            };
+            setFrameCaret(false);
+        });
+
+        const body = page.frameLocator('#frame').locator('body');
+        await body.press('Enter');
+        await page.waitForFunction(() => updates === 1);
+        await page.evaluate(() => setFrameCaret(true));
+        await body.press('Enter');
+        await page.waitForFunction(() => updates === 2);
+        await body.press('Enter');
+        await page.waitForFunction(() => updates === 3);
+        assert.deepEqual(await page.evaluate(() => ({ updates, source: frame.editor.getSource() })), {
+            updates: 3,
+            source: '<p><br>abcd<br><br></p>'
+        });
+    }));
