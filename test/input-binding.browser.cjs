@@ -155,3 +155,57 @@ test('editor-attributes returns the same objects to renderValue and uninit disco
         return [sameArray, removedNodes.selector.includes('[editor-query]'), renderer.editor === null];
     }), [true, true, true]);
 }));
+
+test('overlapping delayed control setters preserve user input and recover after a rejected setter', () => inBrowser(async page => {
+    await page.evaluate(async () => {
+        const target = document.createElement('div');
+        target.setAttribute('title', '2024-01-01');
+        const detail = {
+            name: 'title', value: 'title="2024-01-01"', length: 19,
+            getStart: () => 0
+        };
+        target.editor = {
+            getAttribute: name => name === 'title' ? detail : null,
+            async setAttribute(name, value) {
+                target.setAttribute(name, value);
+                detail.value = `${name}="${value}"`;
+                target.dispatchEvent(new CustomEvent('editor-details-change', { bubbles: true, detail: {} }));
+            }
+        };
+        document.body.append(target);
+        const input = document.createElement('input');
+        input.type = 'date';
+        document.body.append(input);
+        const calls = [];
+        input.setValue = async value => {
+            calls.push(value);
+            await new Promise(resolve => setTimeout(resolve, value === '2024-02-02' ? 35 : 4));
+            if (value === '2024-04-04') throw new Error('setter rejected');
+            input.value = value;
+        };
+        input.getValue = async () => input.value;
+        const errors = [];
+        input.addEventListener('editor-error', event => errors.push(event.detail.error.message));
+        const binding = await window.binding.initEditorInput(input, { target, attribute: 'title' });
+        const refresh = value => {
+            target.setAttribute('title', value);
+            detail.value = `title="${value}"`;
+            target.dispatchEvent(new CustomEvent('editor-details-change', { bubbles: true, detail: {} }));
+        };
+        refresh('2024-02-02');
+        await new Promise(resolve => setTimeout(resolve, 2));
+        input.value = '2024-03-03';
+        input.dispatchEvent(new Event('change'));
+        await new Promise(resolve => setTimeout(resolve, 60));
+        const afterUserInput = [target.getAttribute('title'), input.value];
+        refresh('2024-04-04');
+        await new Promise(resolve => setTimeout(resolve, 10));
+        refresh('2024-05-05');
+        await new Promise(resolve => setTimeout(resolve, 30));
+        window.controlProbe = { calls, afterUserInput, recovered: [target.getAttribute('title'), input.value], errors };
+        binding.disconnect();
+    });
+    assert.deepEqual(await page.evaluate(() => controlProbe.afterUserInput), ['2024-03-03', '2024-03-03']);
+    assert.deepEqual(await page.evaluate(() => controlProbe.recovered), ['2024-05-05', '2024-05-05']);
+    assert.deepEqual(await page.evaluate(() => controlProbe.errors), ['setter rejected']);
+}));

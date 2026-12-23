@@ -164,8 +164,9 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
             targetGeneration === generation && writeGeneration === controlGeneration)
             await syncControl(value);
     };
-    const writeControl = () => {
-        if (syncingControl || !target?.editor || !control) return;
+    const writeControl = event => {
+        if (syncingControl && event?.detail?.skip) return;
+        if (!target?.editor || !control) return;
         const currentTarget = target;
         const currentGeneration = generation;
         const currentControlGeneration = ++controlGeneration;
