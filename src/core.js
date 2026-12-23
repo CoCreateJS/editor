@@ -72,7 +72,7 @@ function bindElementSetValue(element) {
         }
     };
     const applyValue = async function (value, dispatch) {
-        if (value == null || value === "$false") return await original.call(this, value, dispatch);
+        if (value == null || value === "$false") return original.call(this, value, dispatch);
 
         const source = editorSource(value);
         if (!this.editor?.initialized) {
