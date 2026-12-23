@@ -270,8 +270,6 @@ export function initElement(element, { force = false } = {}) {
         source = editorSource(source);
         if (setterBinding) setterBinding.pendingValue = undefined;
         element.editor.initialized = true;
-        if (typeof element.setValue === "function") await element.setValue(source);
-        else if (!nativeValue) element.value = source;
         if (element.editor.loading !== loading) return;
         const mode = await element.getAttributeAsync("editor") || "text";
         if (element.editor.loading !== loading) return;

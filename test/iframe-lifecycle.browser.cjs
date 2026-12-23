@@ -67,3 +67,82 @@ test('full-document iframe render clears reused head and body contents once', ()
 test('fragment srcdoc keeps the final rendered paragraph associated with the iframe host', () =>
     initializeFrame('fragment'));
 
+test('initElement renders each standalone mode without a redundant host setter or initialization input', () =>
+    fixture.run(async page => {
+        const results = await page.evaluate(async () => {
+            const modes = ['text', 'code', 'markdown', 'dom'];
+            const output = [];
+            for (const mode of modes) {
+                for (const source of ['', mode === 'dom' ? '<p>value</p>' : 'value']) {
+                    const host = document.createElement('div');
+                    host.setAttribute('editor', mode);
+                    host.setAttribute('crdt', 'false');
+                    host.setAttribute('value', source);
+                    let setterCalls = 0, inputs = 0, changes = 0, ready = 0;
+                    const setter = host.setValue.bind(host);
+                    host.setValue = (...args) => { setterCalls++; return setter(...args); };
+                    host.addEventListener('input', () => inputs++);
+                    host.addEventListener('change', () => changes++);
+                    host.addEventListener('editor-ready', () => ready++);
+                    document.body.append(host);
+                    await CoCreate.editor.initElement(host);
+                    const value = await host.getValue();
+                    output.push({mode, source, editorSource: host.editor.getSource(), value,
+                        setterCalls, inputs, changes, ready,
+                        detailsOwned: mode !== 'dom' || host.editor.nodes.filter(node => node.kind === 'element')
+                            .every(node => node.liveNode?.editor === node && node.element === host)});
+                }
+            }
+            const input = document.createElement('input');
+            input.setAttribute('editor', 'text');
+            input.setAttribute('crdt', 'false');
+            input.value = 'native';
+            document.body.append(input);
+            await CoCreate.editor.initElement(input);
+            output.push({mode: 'native input', editorSource: input.editor.getSource(), value: await input.getValue(),
+                nativeValue: input.value});
+            return output;
+        });
+        assert.equal(results.length, 9);
+        for (const result of results.slice(0, 8)) {
+            assert.equal(result.editorSource, result.source);
+            assert.equal(result.value, result.source);
+            assert.equal(result.setterCalls, 0);
+            assert.equal(result.inputs, 0);
+            assert.equal(result.changes, 0);
+            assert.equal(result.ready, 1);
+            assert.equal(result.detailsOwned, true);
+        }
+        assert.equal(results[8].editorSource, 'native');
+        assert.equal(results[8].value, 'native');
+        assert.equal(results[8].nativeValue, 'native');
+    }));
+
+test('initElement keeps the live full-document iframe and emits ready once', () => fixture.run(async page => {
+    const result = await page.evaluate(async () => {
+        const frame = document.createElement('iframe');
+        frame.setAttribute('editor', 'dom');
+        frame.setAttribute('crdt', 'false');
+        frame.srcdoc = '<!doctype html><html><head><title>source</title></head><body><p>value</p></body></html>';
+        let loads = 0, ready = 0, setterCalls = 0;
+        frame.addEventListener('load', () => loads++);
+        const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+        document.body.append(frame);
+        await loaded;
+        const doc = frame.contentDocument, head = doc.head, body = doc.body;
+        const setter = frame.setValue.bind(frame);
+        frame.setValue = (...args) => { setterCalls++; return setter(...args); };
+        frame.addEventListener('editor-ready', () => ready++);
+        await CoCreate.editor.initElement(frame);
+        const detail = frame.editor.nodes.find(node => node.kind === 'element' && node.tag === 'p');
+        return {sameDocument: frame.contentDocument === doc, sameHead: doc.head === head, sameBody: doc.body === body,
+            paragraphs: doc.querySelectorAll('p').length, detailMatches: detail?.liveNode === doc.querySelector('p'),
+            detailOwned: detail?.element === frame, setterCalls, ready, loads,
+            source: frame.editor.getSource(), value: await frame.getValue()};
+    });
+    assert.deepEqual(result, {sameDocument: true, sameHead: true, sameBody: true, paragraphs: 1,
+        detailMatches: true, detailOwned: true, setterCalls: 0, ready: 1, loads: 1,
+        source: '<!doctype html><html><head><title>source</title></head><body><p>value</p></body></html>',
+        value: '<!doctype html><html><head><title>source</title></head><body><p>value</p></body></html>'});
+}));
+
