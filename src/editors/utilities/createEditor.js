@@ -12,7 +12,24 @@ export const editorPrototype = Object.create(null);
 export const elementEditorPrototype = Object.create(editorPrototype);
 const collectionsByEditor = new WeakMap();
 const editorsByNode = new WeakMap();
+const svgNamespace = "http://www.w3.org/2000/svg";
 let inputBindingPromise;
+
+export function attachElementMethods(element) {
+    if (element?.nodeType !== 1) return element;
+    const valuePrototype = element.namespaceURI === svgNamespace
+        ? globalThis.SVGElement?.prototype : globalThis.HTMLElement?.prototype;
+    const getAttributeAsync = globalThis.Element?.prototype?.getAttributeAsync;
+    const getValue = valuePrototype?.getValue;
+    const setValue = valuePrototype?.setValue;
+    if (typeof element.getAttributeAsync !== "function" && typeof getAttributeAsync === "function")
+        element.getAttributeAsync = getAttributeAsync;
+    if (typeof element.getValue !== "function" && typeof getValue === "function")
+        element.getValue = getValue;
+    if (typeof element.setValue !== "function" && typeof setValue === "function")
+        element.setValue = setValue;
+    return element;
+}
 
 function loadInputBinding() {
     inputBindingPromise ||= import(/* webpackChunkName: "editor-input-binding" */ "../../inputBinding.js")
@@ -590,6 +607,7 @@ export function bindEditorNode(editor, node, property = "liveNode") {
         throw new TypeError("DOM node reference must be an object.");
     if (property !== "liveNode" && property !== "detachedNode")
         throw new TypeError('Editor node property must be "liveNode" or "detachedNode".');
+    attachElementMethods(node);
     const previous = editor[property];
     if (previous && previous !== node && previous.editor === editor) {
         editorsByNode.delete(previous);

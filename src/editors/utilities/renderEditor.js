@@ -1,4 +1,4 @@
-import { bindEditorNode } from "./createEditor.js";
+import { attachElementMethods, bindEditorNode } from "./createEditor.js";
 
 function depth(detail) {
     let value = 0;
@@ -32,6 +32,7 @@ async function decodeAttribute(detail, element) {
     template.innerHTML = "<span " + detail.value + "></span>";
     const parsed = template.content.firstElementChild;
     if (!parsed || !detail.name || !parsed.hasAttribute(detail.name)) return null;
+    attachElementMethods(parsed);
     return parsed.getAttributeAsync(detail.name);
 }
 

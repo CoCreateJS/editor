@@ -1,4 +1,4 @@
-import { bindEditorNode } from "./createEditor.js";
+import { attachElementMethods, bindEditorNode } from "./createEditor.js";
 
 const states = new WeakMap();
 const childContainer = node => node?.localName === "template" && node.content ? node.content : node;
@@ -66,7 +66,7 @@ async function renderRoot(root, details, property, plan, documentRootDetail = nu
         for (const detail of details) {
             position += detail.length;
             const placeholder = previous.placeholders.get(detail);
-            if (placeholder && await placeholder.getAttributeAsync(breakPlaceholder) !== String(position))
+            if (placeholder && placeholder.getAttribute(breakPlaceholder) !== String(position))
                 placeholders.push({ placeholder, position });
         }
         if (!planIsCurrent()) return operations;
@@ -190,9 +190,11 @@ async function renderRoot(root, details, property, plan, documentRootDetail = nu
     }
 
     const attributeChecks = [];
-    for (const [owner, desired] of attributes) for (const attribute of desired.values())
+    for (const [owner, desired] of attributes) for (const attribute of desired.values()) {
+        attachElementMethods(owner);
         attributeChecks.push({ owner, attribute,
             value: await owner.getAttributeAsync(attribute.name) });
+    }
     if (!planIsCurrent()) return operations;
 
     for (const [detail, node] of bindings) bind(detail, node, property);

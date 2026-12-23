@@ -2,6 +2,7 @@ import { bindEditorInput } from "./events.js";
 import { getSelection, setSelection } from "./selection.js";
 import observer from "@cocreate/observer";
 import { queryElement, queryElements } from "@cocreate/utils/queryElements";
+import { attachElementMethods } from "./editors/utilities/createEditor.js";
 
 const bindings = new WeakMap();
 const controlQueues = new WeakMap();
@@ -101,6 +102,7 @@ async function findTarget(context, selector) {
 export async function initEditorInput(input, { context = input?.ownerDocument, query,
     target: initialTarget, attribute, part = "value" } = {}) {
     if (!input?.addEventListener) throw new TypeError("An input element is required.");
+    attachElementMethods(input);
     const request = {};
     pendingInputs.set(input, request);
     const descriptor = typeof attribute === "string" ? { name: attribute } : attribute;
@@ -134,9 +136,13 @@ export async function initEditorInput(input, { context = input?.ownerDocument, q
     let writingMissingAttribute = false;
     let queuedAttributeValue = null;
 
-    const readTargetValue = async () => mode === "attribute"
-        ? await target?.getAttributeAsync?.(name) ?? ""
-        : mode === "element" ? readElementTag(target) : detail?.value || "";
+    const readTargetValue = async () => {
+        if (mode === "attribute") {
+            attachElementMethods(target);
+            return await target?.getAttributeAsync?.(name) ?? "";
+        }
+        return mode === "element" ? readElementTag(target) : detail?.value || "";
+    };
 
     const syncControl = async value => {
         if (!control) return;
@@ -360,6 +366,7 @@ function clickedEditorSource(receiver, event) {
 
 /** Resolve an editor query or use the editor object already assigned by a renderer. */
 export async function initEditorQuery(receiver, { context = receiver?.ownerDocument, query } = {}) {
+    attachElementMethods(receiver);
     if (!receiver?.addEventListener) throw new TypeError("An editor query receiver is required.");
     const request = {};
     pendingQueries.set(receiver, request);
@@ -559,6 +566,7 @@ async function observeProjection(element, callback) {
 
 function initializeObservedProjection(element, context = element.ownerDocument) {
     if (queryBindings.has(element)) return Promise.resolve(queryBindings.get(element));
+    attachElementMethods(element);
     return observeProjection(element, async current => {
         const query = await element.getAttributeAsync("editor-query");
         const attribute = await element.getAttributeAsync("editor-attribute");
@@ -582,6 +590,7 @@ export function init(root = globalThis.document) {
 
 function reinitializeObservedQuery(mutation) {
     const element = mutation.target;
+    attachElementMethods(element);
     return observeProjection(element, async current => {
         const query = await element.getAttributeAsync("editor-query");
         if (!current() || !query?.trim()) return;
@@ -591,6 +600,7 @@ function reinitializeObservedQuery(mutation) {
 
 function refreshObservedProjection(mutation) {
     const element = mutation.target;
+    attachElementMethods(element);
     return observeProjection(element, async current => {
         if (!(await element.getAttributeAsync("editor-query"))?.trim()) return;
         if (mutation.attributeName === "editor-attribute" &&

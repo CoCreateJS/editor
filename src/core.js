@@ -10,6 +10,7 @@ import { createEditorEvents, bindEditorInput } from "./events.js";
 import { getSelection, setSelection } from "./selection.js";
 import { textChange } from "./textChange.js";
 import observer from "@cocreate/observer";
+import { attachElementMethods } from "./editors/utilities/createEditor.js";
 const editorCore = createEditorCore();
 const editorSelector = ":is([editor], [contenteditable], input[crdt='true'], textarea[crdt='true']):not([contenteditable='false']):not([editor-query])";
 let inputBindingPromise;
@@ -289,6 +290,7 @@ export function initElement(element, { force = false } = {}) {
 }
 
 function attachEditorAPI(element) {
+    attachElementMethods(element);
     const api = element.editor;
     const nodesDescriptor = Object.getOwnPropertyDescriptor(api, "nodes");
     if (!nodesDescriptor || nodesDescriptor.configurable) {

@@ -220,7 +220,7 @@ export async function getDOMSelection(element, range) {
         const next = node.childNodes[offset], previous = node.childNodes[offset - 1];
         const placeholder = previous?.hasAttribute?.(breakPlaceholder) ? previous
             : next?.hasAttribute?.(breakPlaceholder) ? next : null;
-        if (placeholder) return Number(await placeholder.getAttributeAsync(breakPlaceholder));
+        if (placeholder) return Number(placeholder.getAttribute(breakPlaceholder));
         const detail = getEditorForNode(node);
         if (node.nodeType === 3 && state.details.includes(detail)) return detail.getStart() + localText(detail).offset(offset);
         const nextDetail = getEditorForNode(next), previousDetail = getEditorForNode(previous);
@@ -260,7 +260,7 @@ export async function setDOMSelection(element, source) {
         const terminal = root.lastChild;
         if (offset === sourceOf(state.details).length &&
             terminal?.hasAttribute?.(breakPlaceholder) &&
-            Number(await terminal.getAttributeAsync(breakPlaceholder)) === offset)
+            Number(terminal.getAttribute(breakPlaceholder)) === offset)
             return [root, root.childNodes.length];
         let position = 0, previous = null, empty = null;
         for (const detail of state.details) {

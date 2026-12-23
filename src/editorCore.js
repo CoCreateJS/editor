@@ -3,6 +3,7 @@ import { getSelection } from "./selection.js";
 import { updateStoredEditorDetails, getStoredEditorDetails, deleteStoredEditorDetails,
     createDOMEditor, createMarkdownEditor,
     createCodeEditor, storeEditorDetails, loadEditor, updateEditorDetails } from "./editors/index.js";
+import { attachElementMethods } from "./editors/utilities/createEditor.js";
 
 function readSource(element, external = true) {
     if (typeof element.editor?.getSource === "function") return element.editor.getSource();
@@ -40,6 +41,7 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
     async function initEditor(element, options = {}) {
         if (!element || (typeof element !== "object" && typeof element !== "function"))
             throw new TypeError("An editor element is required.");
+        attachElementMethods(element);
         const request = {};
         pendingConfigurations.set(element, request);
         let mode, language;
