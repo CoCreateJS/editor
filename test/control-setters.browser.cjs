@@ -62,3 +62,31 @@ test('delayed control setters serialize, preserve user changes, and recover afte
     assert.deepEqual(result.errors, ['setter rejected']);
     assert.ok(result.calls.indexOf('2024-02-02') < result.calls.indexOf('2024-03-03T00:00:00.000Z'));
 }));
+
+test('overlapping host setValue calls preserve invocation order', () => fixture.run(async page => {
+    const result = await page.evaluate(async () => {
+        const host = document.createElement('div');
+        host.setAttribute('editor', 'text');
+        host.setAttribute('crdt', 'false');
+        host.setAttribute('value', 'initial');
+        document.body.append(host);
+        let delaySetters = false;
+        const completed = [];
+        const original = host.setValue.bind(host);
+        host.setValue = async (value, dispatch) => {
+            if (delaySetters) await new Promise(resolve => setTimeout(resolve, value === 'first' ? 35 : 4));
+            completed.push(value);
+            return original(value, dispatch);
+        };
+        await CoCreate.editor.initElement(host);
+        delaySetters = true;
+        const first = host.setValue('first');
+        const second = host.setValue('second');
+        await Promise.all([first, second]);
+        return { completed, source: host.editor.getSource(), value: await host.getValue() };
+    });
+
+    assert.deepEqual(result.completed.filter(value => value !== 'initial'), ['first', 'second']);
+    assert.equal(result.source, 'second');
+    assert.equal(result.value, 'second');
+}));
