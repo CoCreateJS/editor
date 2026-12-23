@@ -216,3 +216,37 @@ test('a delayed control setter cannot overwrite the value after rebinding to ano
         first: '2024-02-02', second: '2024-03-03'
     });
 }));
+
+test('a pending programmatic control setter finishes harmlessly after disconnection', () => fixture.run(async page => {
+    const result = await page.evaluate(async () => {
+        const host = document.createElement('div');
+        host.setAttribute('editor', 'dom');
+        host.setAttribute('crdt', 'false');
+        host.setAttribute('value', '<p title="2024-01-01">value</p>');
+        document.body.append(host);
+        await CoCreate.editor.initElement(host);
+        const input = document.createElement('input');
+        input.type = 'date';
+        document.body.append(input);
+        const original = input.setValue.bind(input);
+        let started;
+        const setterStarted = new Promise(resolve => { started = resolve; });
+        input.setValue = async (value, options) => {
+            if (value === '2024-02-02') {
+                started();
+                await new Promise(resolve => setTimeout(resolve, 60));
+            }
+            return original(value, options);
+        };
+        const target = host.querySelector('p');
+        const binding = await CoCreate.editor.initEditorInput(input, { target, attribute: 'title' });
+        target.setAttribute('title', '2024-02-02');
+        target.dispatchEvent(new CustomEvent('editor-details-change', { bubbles: true, detail: {} }));
+        await setterStarted;
+        binding.disconnect();
+        await new Promise(resolve => setTimeout(resolve, 100));
+        return { control: input.value, target: await target.getAttributeAsync('title') };
+    });
+
+    assert.deepEqual(result, { control: '2024-02-02', target: '2024-02-02' });
+}));
