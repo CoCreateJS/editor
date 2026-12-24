@@ -50,6 +50,33 @@ function editorSource(value) {
     return String(value);
 }
 
+function waitForEditorUpdate(element, source) {
+    let resolve, reject;
+    const promise = new Promise((accept, decline) => { resolve = accept; reject = decline; });
+    promise.catch(() => {});
+    let settled = false;
+    let offUpdate = () => {};
+    let offDestroy = () => {};
+    const onError = event => finish(event.detail?.error || new Error("Editor update failed."));
+    const finish = error => {
+        if (settled) return;
+        settled = true;
+        offUpdate();
+        offDestroy();
+        element.removeEventListener("editor-error", onError);
+        if (error) reject(error);
+        else resolve();
+    };
+    offUpdate = editorCore.events.on("editor-update", ({ element: target, result }) => {
+        if (target === element && result?.source === source) finish();
+    });
+    offDestroy = editorCore.events.on("editor-destroy", ({ element: target }) => {
+        if (target === element) finish();
+    });
+    element.addEventListener("editor-error", onError);
+    return { promise, cancel: () => finish() };
+}
+
 function bindElementSetValue(element) {
     const existing = elementSetValueBindings.get(element);
     if (existing) {
@@ -93,7 +120,19 @@ function bindElementSetValue(element) {
             ? this.editor.updateText({ start: 0, length: current.length, value: source })
             : undefined;
 
-        await update;
+        const reconciliation = update && crdtBindings.has(this)
+            ? waitForEditorUpdate(this, source)
+            : undefined;
+        try {
+            await update;
+            if (reconciliation && typeof this.editor?.getText === "function" &&
+                await this.editor.getText() === source)
+                await reconciliation.promise;
+            else reconciliation?.cancel();
+        } catch (error) {
+            reconciliation?.cancel();
+            throw error;
+        }
         const result = await original.call(this, source, dispatch);
         await reconcileActiveEditor(this, source);
         return result;

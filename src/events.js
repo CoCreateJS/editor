@@ -126,7 +126,7 @@ export function bindEditorInput(element, { onUpdate, onSelection, readValue, map
         });
     };
     const input = (event, sourceSelection = event?.editorSelection ?? selectionBeforeInput) => {
-        if (composing || controller.signal.aborted) return;
+        if (composing || controller.signal.aborted || event?.detail?.skip) return;
         selectionBeforeInput = null;
         // Read synchronous surfaces during this event. Only selection-dependent
         // readers need to wait for an asynchronous selection mapping.
