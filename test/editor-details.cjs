@@ -69,7 +69,7 @@ test("incoming CRDT updates edit values, refresh cached lengths, and keep the so
     const details = await editorAPI.parseAndStoreEditorDetails(editor, source);
     const text = details.find(detail => detail.kind === "text");
     const start = text.getStart() + 1;
-    const result = editorAPI.updateStoredEditorDetails(editor, {
+    const result = await editorAPI.updateStoredEditorDetails(editor, {
         start,
         length: 3,
         value: "OMEGA",
@@ -88,7 +88,7 @@ test("range deletion classifies removed records and preserves exact source balan
     const editor = { editor: { updateText() {} } };
     const source = "<p>a b</p>";
     const details = await editorAPI.parseAndStoreEditorDetails(editor, source);
-    const result = editorAPI.updateStoredEditorDetails(editor, {
+    const result = await editorAPI.updateStoredEditorDetails(editor, {
         start: 3,
         length: 3,
         value: "",
