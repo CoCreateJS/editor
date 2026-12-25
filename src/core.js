@@ -211,9 +211,7 @@ function attachCRDTCursors(element, binding, engine) {
         typeof engine.attachEditorCursors !== "function") return;
     binding.cursor = engine.attachEditorCursors(
         element, binding.data,
-        (target, start, end) => editorCore.getRange(target, start, end),
-        undefined,
-        () => engine.getSelections(binding.data)
+        (target, start, end) => editorCore.getRange(target, start, end)
     );
 }
 
