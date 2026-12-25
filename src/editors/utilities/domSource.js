@@ -247,6 +247,54 @@ export async function getDOMSelection(element, range) {
     return { start: Math.min(anchor, head), end: Math.max(anchor, head), anchor, head };
 }
 
+function sourcePoint(state, root, offset) {
+    const terminal = root.lastChild;
+    if (offset === sourceOf(state.details).length &&
+        terminal?.hasAttribute?.(breakPlaceholder) &&
+        Number(terminal.getAttribute(breakPlaceholder)) === offset)
+        return [root, root.childNodes.length];
+    let position = 0, previous = null, empty = null;
+    for (const detail of state.details) {
+        const node = detail.liveNode;
+        if (detail.kind === "element" && detail.tag === "br" && node?.parentNode &&
+            offset === endOf(detail, state.details)) {
+            const siblings = [...node.parentNode.childNodes];
+            return [node.parentNode, siblings.indexOf(node) + 1];
+        }
+        if (detail.kind === "element" && position <= offset && node?.isContentEditable && !node.childNodes.length)
+            empty = node;
+        if (!detail.sourceOnly && node?.nodeType === 3 && root.contains(node)) {
+            if (offset === position + detail.length && /[\r\n]$/.test(detail.value) &&
+                node.nextSibling?.hasAttribute?.(breakPlaceholder)) {
+                const siblings = [...node.parentNode.childNodes];
+                return [node.parentNode, siblings.indexOf(node.nextSibling) + 1];
+            }
+            if (offset <= position + detail.length) {
+                const local = Math.max(0, offset - position);
+                return [node, Math.min(node.length, renderedOffset(detail, local))];
+            }
+            previous = [node, node.length];
+        }
+        position += detail.length;
+    }
+    return empty ? [empty, 0] : previous || [root, 0];
+}
+
+/** Resolve serialized DOM source offsets without changing the active selection. */
+export function getDOMRange(element, start, end = start) {
+    const root = liveRoot(element);
+    const state = states.get(element);
+    if (!state?.details || !root?.ownerDocument?.createRange ||
+        !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start)
+        return null;
+    const [startNode, startOffset] = sourcePoint(state, root, start);
+    const [endNode, endOffset] = sourcePoint(state, root, end);
+    const range = startNode.ownerDocument.createRange();
+    range.setStart(startNode, startOffset);
+    range.setEnd(endNode, endOffset);
+    return range;
+}
+
 export async function setDOMSelection(element, source) {
     const root = liveRoot(element);
     const state = states.get(element), native = root?.ownerDocument?.getSelection();
@@ -262,40 +310,8 @@ export async function setDOMSelection(element, source) {
             return true;
         }
     }
-    const point = async offset => {
-        const terminal = root.lastChild;
-        if (offset === sourceOf(state.details).length &&
-            terminal?.hasAttribute?.(breakPlaceholder) &&
-            Number(terminal.getAttribute(breakPlaceholder)) === offset)
-            return [root, root.childNodes.length];
-        let position = 0, previous = null, empty = null;
-        for (const detail of state.details) {
-            const node = detail.liveNode;
-            if (detail.kind === "element" && detail.tag === "br" && node?.parentNode &&
-                offset === endOf(detail, state.details)) {
-                const siblings = [...node.parentNode.childNodes];
-                return [node.parentNode, siblings.indexOf(node) + 1];
-            }
-            if (detail.kind === "element" && position <= offset && node?.isContentEditable && !node.childNodes.length)
-                empty = node;
-            if (!detail.sourceOnly && node?.nodeType === 3 && root.contains(node)) {
-                if (offset === position + detail.length && /[\r\n]$/.test(detail.value) &&
-                    node.nextSibling?.hasAttribute?.(breakPlaceholder)) {
-                    const siblings = [...node.parentNode.childNodes];
-                    return [node.parentNode, siblings.indexOf(node.nextSibling) + 1];
-                }
-                if (offset <= position + detail.length) {
-                    const local = Math.max(0, offset - position);
-                    return [node, Math.min(node.length, renderedOffset(detail, local))];
-                }
-                previous = [node, node.length];
-            }
-            position += detail.length;
-        }
-        return empty ? [empty, 0] : previous || [root, 0];
-    };
-    const [anchor, anchorOffset] = await point(source.anchor ?? source.start);
-    const [focus, focusOffset] = await point(source.head ?? source.end);
+    const [anchor, anchorOffset] = await sourcePoint(state, root, source.anchor ?? source.start);
+    const [focus, focusOffset] = await sourcePoint(state, root, source.head ?? source.end);
     native.setBaseAndExtent(anchor, anchorOffset, focus, focusOffset);
     remember(element, source);
     return true;

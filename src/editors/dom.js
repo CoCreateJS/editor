@@ -6,7 +6,7 @@ import { planDOMEdit } from "./utilities/planDOMEdit.js";
 import { renderDOM } from "./utilities/renderDOM.js";
 import { bindDOMSource, getDOMSource, getDOMSelection, setDOMSelection,
     clearDOMSelection, beforeDOMInput, prepareDOMRender, releaseDOMSource,
-    setDOMSelectionOverride } from "./utilities/domSource.js";
+    setDOMSelectionOverride, getDOMRange } from "./utilities/domSource.js";
 
 /** DOM parsing and edit planning share the same length-only detail contract. */
 export function createDOMEditor(source, editor = null) {
@@ -68,6 +68,7 @@ export async function renderEditor(element, source, details, isCurrent = () => t
 }
 
 export { getDOMSource as getSource, getDOMSelection as getSelection,
+    getDOMRange as getRange,
     setDOMSelection as setSelection, clearDOMSelection as clearSelection,
     beforeDOMInput as beforeInput, releaseDOMSource as destroyEditor };
 

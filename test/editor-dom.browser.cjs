@@ -89,6 +89,86 @@ async function fixture(source, run) {
     } finally { await page.close(); }
 }
 
+test('DOM ranges reuse source mapping without changing selection, focus, source, or DOM', async () => {
+    const source = '<p>A &amp; <strong>bold😀</strong> tail\n</p>';
+    await fixture(source, async page => {
+        const result = await page.evaluate(async source => {
+            const boldStart = source.indexOf('bold');
+            const boldEnd = source.indexOf('</strong>');
+            const beforeSource = sourceOf();
+            const beforeHTML = editor.innerHTML;
+            editor.focus();
+            await dom.setSelection(editor, {
+                start: boldStart, end: boldEnd, anchor: boldEnd, head: boldStart
+            });
+            const native = editor.ownerDocument.getSelection();
+            const before = [document.activeElement, native.anchorNode, native.anchorOffset,
+                native.focusNode, native.focusOffset];
+            const allText = core.getRange(editor, source.indexOf('A'), source.indexOf('\n'));
+            const entityStart = source.indexOf('&amp;');
+            const entity = core.getRange(editor, entityStart, entityStart + '&amp;'.length);
+            const nested = core.getRange(editor, boldStart, boldEnd);
+            const emojiStart = source.indexOf('😀');
+            const emoji = core.getRange(editor, emojiStart, emojiStart + 2);
+            const emojiMiddle = core.getRange(editor, emojiStart + 1);
+            const collapsed = core.getRange(editor, boldStart + 4);
+            const placeholder = core.getRange(editor, source.length);
+
+            const outer = document.createElement('iframe');
+            document.body.append(outer);
+            outer.editor = { liveNode: outer.contentDocument.body };
+            await core.initEditor(outer, { mode: 'dom', source: '<p>outer 😀</p>' });
+            const outerRange = core.getRange(outer, 3, 8);
+
+            const nestedFrame = outer.contentDocument.createElement('iframe');
+            outer.contentDocument.body.append(nestedFrame);
+            nestedFrame.editor = { liveNode: nestedFrame.contentDocument.body };
+            await core.initEditor(nestedFrame, { mode: 'dom', source: '<p>inner 😀</p>' });
+            const nestedFrameRange = core.getRange(nestedFrame, 3, 8);
+            return {
+                allText: allText.toString(),
+                entityText: entity.toString(),
+                nestedText: nested.toString(),
+                emojiText: emoji.toString(),
+                emojiMiddleCollapsed: emojiMiddle.collapsed,
+                emojiMiddleOffset: emojiMiddle.startOffset,
+                collapsed: collapsed.collapsed,
+                placeholderAfterRoot: placeholder.startContainer === editor &&
+                    placeholder.startOffset === editor.childNodes.length,
+                restoredBackward: (await dom.getSelection(editor)).anchor === boldEnd &&
+                    (await dom.getSelection(editor)).head === boldStart,
+                activeSelectionUnchanged: document.activeElement === before[0] &&
+                    native.anchorNode === before[1] && native.anchorOffset === before[2] &&
+                    native.focusNode === before[3] && native.focusOffset === before[4],
+                sourceUnchanged: sourceOf() === beforeSource,
+                domUnchanged: editor.innerHTML === beforeHTML,
+                ownerDocument: allText.startContainer.ownerDocument === document,
+                outerFrameOwnerDocument: outerRange.startContainer.ownerDocument === outer.contentDocument,
+                outerFrameText: outerRange.toString(),
+                nestedFrameOwnerDocument: nestedFrameRange.startContainer.ownerDocument === nestedFrame.contentDocument,
+                nestedFrameText: nestedFrameRange.toString()
+            };
+        }, source);
+        assert.equal(result.allText, 'A & bold😀 tail');
+        assert.equal(result.entityText, '&');
+        assert.equal(result.nestedText, 'bold😀');
+        assert.equal(result.emojiText, '😀');
+        assert.equal(result.emojiMiddleCollapsed, true);
+        assert.equal(result.emojiMiddleOffset, 'bold😀'.indexOf('😀') + 1);
+        assert.equal(result.collapsed, true);
+        assert.equal(result.placeholderAfterRoot, true);
+        assert.equal(result.restoredBackward, true);
+        assert.equal(result.activeSelectionUnchanged, true);
+        assert.equal(result.sourceUnchanged, true);
+        assert.equal(result.domUnchanged, true);
+        assert.equal(result.ownerDocument, true);
+        assert.equal(result.outerFrameOwnerDocument, true);
+        assert.equal(result.outerFrameText, 'outer');
+        assert.equal(result.nestedFrameOwnerDocument, true);
+        assert.equal(result.nestedFrameText, 'inner');
+    });
+});
+
 test('initial DOM comes from details, including broken source text, void nodes, and source-only whitespace', async () => {
     await fixture('<h3 class="a"  title="a b">Heading</h3>\n<div class="broken"\n<input disabled><img alt="x"><p>tail</p>', async page => {
         assert.deepEqual(await page.evaluate(async () => {
