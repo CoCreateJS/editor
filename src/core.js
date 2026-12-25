@@ -423,6 +423,18 @@ observer.init([
             "realtime", "read", "save", "crud", "namespace", "room"],
         selector: editorSelector,
         callback: mutation => initElement(mutation.target, { force: true })
+    },
+    {
+        name: "CoCreateEditorRemovedNodes",
+        types: ["removedNodes"],
+        selector: editorSelector,
+        callback: mutation => {
+            const element = mutation.target;
+            const document = mutation.mutationOrigin.ownerDocument || mutation.mutationOrigin;
+            if (mutation.move || (element.isConnected && element.ownerDocument === document) ||
+                !crdtBindings.has(element)) return;
+            editor.destroyEditor(element);
+        }
     }
 ]);
 
