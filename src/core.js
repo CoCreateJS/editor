@@ -177,6 +177,7 @@ async function crdtOptions(element) {
 function clearCRDTAPI(element) {
     const binding = crdtBindings.get(element);
     if (!binding) return;
+    binding.cursor?.destroy?.();
     for (const [name, installed] of Object.entries(binding.installed)) {
         if (element.editor?.[name] !== installed) continue;
         const previous = binding.previous[name];
@@ -200,7 +201,20 @@ function attachCRDTAPI(element, engine) {
         };
         api[name] = installed[name];
     }
-    crdtBindings.set(element, { installed, previous });
+    const binding = { installed, previous, data: null, cursor: null };
+    crdtBindings.set(element, binding);
+    return binding;
+}
+
+function attachCRDTCursors(element, binding, engine) {
+    if (crdtBindings.get(element) !== binding || binding.cursor ||
+        typeof engine.attachEditorCursors !== "function") return;
+    binding.cursor = engine.attachEditorCursors(
+        element, binding.data,
+        (target, start, end) => editorCore.getRange(target, start, end),
+        undefined,
+        () => engine.getSelections(binding.data)
+    );
 }
 
 function loadInputBinding() {
@@ -273,12 +287,15 @@ export function initElement(element, { force = false } = {}) {
         if (element.editor.loading !== loading) return;
         let source;
         let hasCRDTValue = false;
+        let collaborationBinding;
+        let collaborationEngine;
         if (crdtEnabled) {
-            const engine = await loadCRDT();
+            const engine = collaborationEngine = await loadCRDT();
             if (element.editor.loading !== loading) return;
-            attachCRDTAPI(element, engine);
+            collaborationBinding = attachCRDTAPI(element, engine);
             const data = await crdtOptions(element);
             if (element.editor.loading !== loading) return;
+            collaborationBinding.data = data;
             const fallback = setterBinding?.pendingValue ?? initialSource;
             const localSeed = data.read === "false" && fallback
                 ? { ...data, read: "true", newObject: fallback }
@@ -307,6 +324,7 @@ export function initElement(element, { force = false } = {}) {
         if (setterBinding) setterBinding.pendingValue = undefined;
         element.editor.initialized = true;
         if (element.editor.loading !== loading) return;
+        if (collaborationBinding) attachCRDTCursors(element, collaborationBinding, collaborationEngine);
         const mode = await element.getAttributeAsync("editor") || "text";
         if (element.editor.loading !== loading) return;
         emit(element, "editor-ready", { details, mode });
