@@ -21,7 +21,7 @@ const crdtBindings = new WeakMap();
 const elementSetValueBindings = new WeakMap();
 
 function loadCRDT() {
-    crdtPromise ||= import(/* webpackChunkName: "editor-crdt" */ "@cocreate/crdt")
+    crdtPromise ||= import(/* webpackChunkName: "editor-crdt" */ "@cocreate/collaboration")
         .then(module => module.default || module)
         .catch(error => { crdtPromise = undefined; throw error; });
     return crdtPromise;
