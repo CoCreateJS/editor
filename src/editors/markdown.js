@@ -520,46 +520,59 @@ export function readInputSource(element, event, selection) {
     return source;
 }
 
+function sourcePoint(state, element, offset) {
+    let previous = null;
+    for (const detail of state.details) {
+        if (detail.kind === "lineBreak" && detail.liveNode &&
+            state.starts.get(detail) + detail.length === offset &&
+            detail.liveNode.hasAttribute("data-markdown-placeholder-block"))
+            return [detail.liveNode, 0];
+    }
+    for (const mapping of state.textMappings) {
+        const { node, sourceStart: detailStart, length } = mapping;
+        const detailEnd = detailStart + length;
+        if (detailStart <= offset && offset <= detailEnd) {
+            return [node, Math.min(offset - detailStart, node.data.length)];
+        }
+        if (detailStart > offset) break;
+        previous = [node, node.data.length];
+    }
+
+    // Hidden block syntax has no text node. Put the caret at the start of
+    // its rendered element so typing continues in the source content.
+    for (const detail of state.details) {
+        if (detail.kind !== "element" || !/^h[1-6]$/.test(detail.tag || "") || !detail.liveNode) continue;
+        const contentStart = pointOffset(state, element, detail.liveNode, 0);
+        if (contentStart === offset) {
+            const text = detail.liveNode.firstChild;
+            return text?.nodeType === 3 ? [text, 0] : [detail.liveNode, 0];
+        }
+    }
+    if (previous) return previous;
+    return [element, 0];
+}
+
+/** Resolve Markdown source offsets without changing the active selection. */
+export function getRange(element, start, end = start) {
+    const state = renderedState.get(element);
+    if (!state || !Number.isInteger(start) || !Number.isInteger(end) ||
+        start < 0 || end < start) return null;
+    const [startNode, startOffset] = sourcePoint(state, element, start);
+    const [endNode, endOffset] = sourcePoint(state, element, end);
+    const range = startNode.ownerDocument.createRange();
+    range.setStart(startNode, startOffset);
+    range.setEnd(endNode, endOffset);
+    return range;
+}
+
 /** Place a source selection back into the rendered Markdown projection. */
 export function setSelection(element, { start, end = start, anchor = start, head = end } = {}) {
     const state = renderedState.get(element);
     const selection = element.ownerDocument?.getSelection?.();
     if (!state || !selection || !Number.isInteger(start) || !Number.isInteger(end)) return false;
 
-    const point = offset => {
-        let previous = null;
-        for (const detail of state.details) {
-            if (detail.kind === "lineBreak" && detail.liveNode &&
-                state.starts.get(detail) + detail.length === offset &&
-                detail.liveNode.hasAttribute("data-markdown-placeholder-block"))
-                return [detail.liveNode, 0];
-        }
-        for (const mapping of state.textMappings) {
-            const { node, sourceStart: detailStart, length } = mapping;
-            const detailEnd = detailStart + length;
-            if (detailStart <= offset && offset <= detailEnd) {
-                return [node, Math.min(offset - detailStart, node.data.length)];
-            }
-            if (detailStart > offset) break;
-            previous = [node, node.data.length];
-        }
-
-        // Hidden block syntax has no text node. Put the caret at the start of
-        // its rendered element so typing continues in the source content.
-        for (const detail of state.details) {
-            if (detail.kind !== "element" || !/^h[1-6]$/.test(detail.tag || "") || !detail.liveNode) continue;
-            const contentStart = pointOffset(state, element, detail.liveNode, 0);
-            if (contentStart === offset) {
-                const text = detail.liveNode.firstChild;
-                return text?.nodeType === 3 ? [text, 0] : [detail.liveNode, 0];
-            }
-        }
-        if (previous) return previous;
-        return [element, 0];
-    };
-
-    const [anchorNode, anchorOffset] = point(anchor);
-    const [headNode, headOffset] = point(head);
+    const [anchorNode, anchorOffset] = sourcePoint(state, element, anchor);
+    const [headNode, headOffset] = sourcePoint(state, element, head);
     selection.removeAllRanges();
     if (selection.setBaseAndExtent) selection.setBaseAndExtent(anchorNode, anchorOffset, headNode, headOffset);
     else {

@@ -70,6 +70,73 @@ async function fixture(run, source = '') {
     } finally { await page.close(); }
 }
 
+test('Markdown ranges reuse source mapping without changing selection or focus', async () => {
+    const source = '# Hi😀\n\nline **bold** text  \nnext\n';
+    await fixture(async page => {
+        const result = await page.evaluate(async source => {
+            const headingStart = source.indexOf('Hi');
+            const boldStart = source.indexOf('line');
+            const boldEnd = source.indexOf(' text');
+            const beforeHTML = editor.innerHTML;
+            const beforeSource = editor.editor.getSource();
+            editor.focus();
+            const backward = markdown.setSelection(editor, {
+                start: boldStart, end: boldEnd, anchor: boldEnd, head: boldStart
+            });
+            const selection = document.getSelection();
+            const before = [document.activeElement, selection.anchorNode, selection.anchorOffset,
+                selection.focusNode, selection.focusOffset];
+            const wholeText = core.getRange(editor, boldStart, boldEnd);
+            const heading = core.getRange(editor, headingStart, headingStart + 4);
+            const emojiStart = source.indexOf('😀');
+            const emoji = core.getRange(editor, emojiStart, emojiStart + 2);
+            const collapsed = core.getRange(editor, emojiStart + 1);
+            const trailingBreak = core.getRange(editor, source.length);
+
+            const frame = document.createElement('iframe');
+            document.body.append(frame);
+            const innerEditor = frame.contentDocument.createElement('div');
+            innerEditor.setAttribute('editor', 'markdown');
+            innerEditor.contentEditable = 'true';
+            frame.contentDocument.body.append(innerEditor);
+            await core.initEditor(innerEditor, { source: '# Frame😀' });
+            const frameRange = core.getRange(innerEditor, 2, 7);
+            return {
+                backward,
+                mappedText: wholeText.toString(),
+                headingText: heading.toString(),
+                emojiText: emoji.toString(),
+                collapsed: collapsed.collapsed,
+                collapsedOffset: collapsed.startOffset,
+                placeholderBoundary: trailingBreak.startContainer.hasAttribute?.(
+                    'data-markdown-placeholder-block') === true && trailingBreak.startOffset === 0,
+                selectionRestoredBackward: markdown.getSelection(editor).anchor === boldEnd &&
+                    markdown.getSelection(editor).head === boldStart,
+                selectionUnchanged: document.activeElement === before[0] &&
+                    selection.anchorNode === before[1] && selection.anchorOffset === before[2] &&
+                    selection.focusNode === before[3] && selection.focusOffset === before[4],
+                sourceUnchanged: editor.editor.getSource() === beforeSource,
+                domUnchanged: editor.innerHTML === beforeHTML,
+                iframeOwnerDocument: frameRange.startContainer.ownerDocument === frame.contentDocument,
+                iframeText: frameRange.toString()
+            };
+        }, source);
+        assert.equal(result.backward, true);
+        assert.equal(result.mappedText, 'line bold');
+        assert.equal(result.headingText, 'Hi😀');
+        assert.equal(result.emojiText, '😀');
+        assert.equal(result.collapsed, true);
+        assert.equal(result.collapsedOffset, 3);
+        assert.equal(result.placeholderBoundary, true);
+        assert.equal(result.selectionRestoredBackward, true);
+        assert.equal(result.selectionUnchanged, true);
+        assert.equal(result.sourceUnchanged, true);
+        assert.equal(result.domUnchanged, true);
+        assert.equal(result.iframeOwnerDocument, true);
+        assert.equal(result.iframeText, 'Frame');
+    }, source);
+});
+
 async function typeAndWait(page, value) {
     const before = await page.evaluate(() => editorUpdateCount);
     await page.keyboard.type(value);
