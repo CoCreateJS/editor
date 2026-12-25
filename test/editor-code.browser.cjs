@@ -74,6 +74,37 @@ test('HTML code edits keep the caret and refresh tokenization', async () => {
     });
 });
 
+test('Code mode resolves ranges across token nodes without changing selection or focus', async () => {
+    await fixture(async page => {
+        const result = await page.evaluate(() => {
+            const selection = document.getSelection();
+            const walker = document.createTreeWalker(editor.querySelector('code'), NodeFilter.SHOW_TEXT);
+            const nodes = [];
+            while (walker.nextNode()) nodes.push(walker.currentNode);
+            const first = nodes[0], last = nodes[nodes.length - 1];
+            if (nodes.length < 2) throw new Error('Code fixture should contain multiple token text nodes.');
+            editor.focus();
+            selection.setBaseAndExtent(last, last.length, first, 1);
+            const before = [document.activeElement, selection.anchorNode, selection.anchorOffset,
+                selection.focusNode, selection.focusOffset];
+            const range = core.getRange(editor, 0, editor.editor.getSource().length);
+            const caret = core.getRange(editor, 3);
+            return {
+                selectedText: range.toString(),
+                collapsed: caret.collapsed,
+                selectionUnchanged: document.activeElement === before[0] &&
+                    selection.anchorNode === before[1] && selection.anchorOffset === before[2] &&
+                    selection.focusNode === before[3] && selection.focusOffset === before[4],
+                sourceUnchanged: range.toString() === editor.editor.getSource()
+            };
+        });
+        assert.equal(result.selectedText, '<p>abc</p>');
+        assert.equal(result.collapsed, true);
+        assert.equal(result.selectionUnchanged, true);
+        assert.equal(result.sourceUnchanged, true);
+    });
+});
+
 test('Enter in HTML code keeps the caret after the newline for the next character', async () => {
     await fixture(async page => {
         await page.evaluate(() => selectSource(5));

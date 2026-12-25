@@ -252,6 +252,10 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
         return true;
     }
 
+    function getRange(element, start, end) {
+        return activeEditors.get(element)?.module?.getRange?.(element, start, end);
+    }
+
     const onCRDTUpdate = event => receiveUpdate(event.detail).catch(error => {
         if (event.detail?.elements) for (const element of event.detail.elements)
             dispatch(element, "editor-error", { error });
@@ -264,6 +268,7 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
         initEditor,
         receiveUpdate,
         destroyEditor,
+        getRange,
         updateEditorDetails,
         getEditorDetails: getStoredEditorDetails,
         getSelection,

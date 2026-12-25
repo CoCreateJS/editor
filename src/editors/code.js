@@ -2,6 +2,7 @@ import parseCode, { loadCodeLanguage, normalizeCodeLanguage, resolveCodeLanguage
 import { createLanguageDetails } from "./parsers/language/createLanguageDetails.js";
 import { bindEditorNode, createEditorsFromRecords } from "./utilities/createEditor.js";
 import { getSelection as readSelection, setSelection as restoreSelection } from "../selection.js";
+export { getRange } from "../selection.js";
 
 /** Build code editor state using the selected language parser. */
 export async function createCodeEditor(source, language, editor = null) {

@@ -33,6 +33,7 @@ async function fixture(run, { source = 'alpha beta', tag = 'div', echo = false }
         await page.evaluate(async ({ source, tag, echo }) => {
             const { createEditorCore } = await import('/editorCore.js');
             const selection = await import('/selection.js');
+            window.selectionModule = selection;
             window.editor = document.createElement(tag);
             editor.setAttribute('editor', 'text');
             editor.value = source; // The demo also seeds contenteditable divs this way.
@@ -81,6 +82,46 @@ test('plain contenteditable keeps the caret after every typed character at any p
             assert.equal(result.hasDetails, false);
         }
     });
+});
+
+test('Text mode resolves UTF-16 ranges without changing selection or focus', async () => {
+    await fixture(async page => {
+        const result = await page.evaluate(() => {
+            editor.innerHTML = '<span>ab</span><b>😀cd</b>';
+            const selection = document.getSelection();
+            const first = editor.querySelector('span').firstChild;
+            const second = editor.querySelector('b').firstChild;
+            editor.focus();
+            selection.setBaseAndExtent(second, second.length, first, 1);
+            const before = [document.activeElement, selection.anchorNode, selection.anchorOffset,
+                selection.focusNode, selection.focusOffset];
+            const range = core.getRange(editor, 2, 5);
+            const caret = core.getRange(editor, 4);
+            const frame = document.createElement('iframe');
+            document.body.append(frame);
+            frame.contentDocument.body.textContent = 'x😀y';
+            frame.editor = { liveNode: frame.contentDocument.body };
+            const frameRange = selectionModule.getRange(frame, 1, 3);
+            return {
+                selectedText: range.toString(),
+                collapsed: caret.collapsed,
+                caretOffset: caret.startOffset,
+                iframeOwnerDocument: frameRange.startContainer.ownerDocument === frame.contentDocument,
+                iframeText: frameRange.toString(),
+                selectionUnchanged: document.activeElement === before[0] &&
+                    selection.anchorNode === before[1] && selection.anchorOffset === before[2] &&
+                    selection.focusNode === before[3] && selection.focusOffset === before[4],
+                sourceUnchanged: editor.editor.getSource() === 'ab😀cd'
+            };
+        });
+        assert.deepEqual(result, {
+            selectedText: '😀c', collapsed: true, caretOffset: 2,
+            iframeOwnerDocument: true, iframeText: '😀',
+            selectionUnchanged: true, sourceUnchanged: true
+        });
+        await page.evaluate(() => select(1, 4));
+        assert.deepEqual(await page.evaluate(() => snapshot().selection), { start: 1, end: 4, anchor: 1, head: 4 });
+    }, { source: 'ab😀cd' });
 });
 
 test('plain contenteditable supports replacement, backspace, delete, and typing after clearing', async () => {

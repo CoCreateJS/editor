@@ -1,5 +1,5 @@
 import { setSelection } from "../selection.js";
-export { getSelection, setSelection } from "../selection.js";
+export { getRange, getSelection, setSelection } from "../selection.js";
 
 function isTextField(element) {
     return element?.tagName === "INPUT" || element?.tagName === "TEXTAREA" ||

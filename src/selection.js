@@ -23,6 +23,32 @@ export function getSelection(element) {
     };
 }
 
+function pointAtOffset(root, offset) {
+    const doc = root.ownerDocument;
+    const walker = doc.createTreeWalker(root, 4);
+    let node;
+    while ((node = walker.nextNode())) {
+        if (offset <= node.data.length) return [node, offset];
+        offset -= node.data.length;
+    }
+    const last = root.lastChild;
+    return last?.nodeType === 3 ? [last, last.data.length] : [root, root.childNodes.length];
+}
+
+/** Resolve UTF-16 source offsets without changing the active browser selection. */
+export function getRange(element, start, end = start) {
+    const root = element?.editor?.liveNode || element;
+    const doc = root?.ownerDocument;
+    if (!doc?.createTreeWalker || !Number.isInteger(start) || !Number.isInteger(end) ||
+        start < 0 || end < start) return null;
+    const [startNode, startOffset] = pointAtOffset(root, start);
+    const [endNode, endOffset] = pointAtOffset(root, end);
+    const range = startNode.ownerDocument.createRange();
+    range.setStart(startNode, startOffset);
+    range.setEnd(endNode, endOffset);
+    return range;
+}
+
 export function setSelection(element, { start, end = start } = {}) {
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start)
         return false;
@@ -33,18 +59,8 @@ export function setSelection(element, { start, end = start } = {}) {
     const root = element?.editor?.liveNode || element;
     const doc = root?.ownerDocument;
     if (!doc?.createTreeWalker || !doc.getSelection) return false;
-    const point = offset => {
-        const walker = doc.createTreeWalker(root, 4);
-        let node;
-        while ((node = walker.nextNode())) {
-            if (offset <= node.data.length) return [node, offset];
-            offset -= node.data.length;
-        }
-        const last = root.lastChild;
-        return last?.nodeType === 3 ? [last, last.data.length] : [root, root.childNodes.length];
-    };
-    const [startNode, startOffset] = point(start);
-    const [endNode, endOffset] = point(end);
+    const [startNode, startOffset] = pointAtOffset(root, start);
+    const [endNode, endOffset] = pointAtOffset(root, end);
     const range = doc.createRange();
     range.setStart(startNode, startOffset);
     range.setEnd(endNode, endOffset);
