@@ -12,7 +12,7 @@ import { textChange } from "./textChange.js";
 import observer from "@cocreate/observer";
 import { attachElementMethods } from "./editors/utilities/createEditor.js";
 const editorCore = createEditorCore();
-const editorSelector = ":is([editor], [contenteditable], input[crdt='true'], textarea[crdt='true']):not([contenteditable='false']):not([editor-query])";
+const editorSelector = ":is([editor], [contenteditable], input[collaboration='true'], textarea[collaboration='true']):not([contenteditable='false']):not([editor-query])";
 let inputBindingPromise;
 let crdtPromise;
 const crdtMethods = ["getText", "replaceText", "updateText", "undoText", "redoText",
@@ -269,7 +269,7 @@ export function initElement(element, { force = false } = {}) {
         if (element.editor.loading !== loading) return;
         const nativeValue = element.tagName === "INPUT" || element.tagName === "TEXTAREA" || element.tagName === "SELECT";
         if (!nativeValue) element.value = setterBinding?.pendingValue ?? initialSource;
-        const crdtEnabled = await element.getAttributeAsync("crdt") === "true";
+        const crdtEnabled = await element.getAttributeAsync("collaboration") === "true";
         if (element.editor.loading !== loading) return;
         let source;
         let hasCRDTValue = false;
@@ -401,7 +401,7 @@ observer.init([
     {
         name: "CoCreateEditorAttributes",
         types: ["attributes"],
-        attributeFilter: ["editor", "language", "contenteditable", "crdt",
+        attributeFilter: ["editor", "language", "contenteditable", "collaboration",
             "realtime", "read", "save", "crud", "namespace", "room"],
         selector: editorSelector,
         callback: mutation => initElement(mutation.target, { force: true })

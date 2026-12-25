@@ -9,7 +9,7 @@ import * as lengthEditorDetails from "./editors/utilities/lengthEditorDetails.js
 import observer from "@cocreate/observer";
 import { queryElements } from "@cocreate/utils/queryElements";
 
-const editorSelector = ":is([editor], [contenteditable], input[crdt='true'], textarea[crdt='true']):not([contenteditable='false']):not([editor-query])";
+const editorSelector = ":is([editor], [contenteditable], input[collaboration='true'], textarea[collaboration='true']):not([contenteditable='false']):not([editor-query])";
 const bindingSelector = "[editor-query], [editor-attribute], [editor-property]";
 const activationSelector = `${editorSelector}, ${bindingSelector}`;
 const languageSelector = "code[language]";
@@ -383,7 +383,7 @@ function observeDocument() {
         subtree: true,
         attributes: true,
         attributeFilter: ["editor", "contenteditable", "editor-query",
-            "editor-attribute", "editor-property", "crdt"]
+            "editor-attribute", "editor-property", "collaboration"]
     });
 }
 
@@ -438,7 +438,7 @@ export default editor;
 
 /**
  *
- * @name crdt
+ * @name collaboration
  * @kind attribute
  * @environment client
  */
@@ -496,7 +496,7 @@ export default editor;
  * ```json
  * [
  *   "code",
- *   ":is([editor], [contenteditable], input[crdt='true'], textarea[crdt='true']):not([contenteditable='false']):not([editor-query])",
+ *   ":is([editor], [contenteditable], input[collaboration='true'], textarea[collaboration='true']):not([contenteditable='false']):not([editor-query])",
  *   "[editor-query], [editor-attribute], [editor-property]",
  *   "${editorSelector}, ${bindingSelector}",
  *   "code[language]"

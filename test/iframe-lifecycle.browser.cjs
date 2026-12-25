@@ -10,7 +10,7 @@ async function initializeFrame(setup) {
     return fixture.run(async page => {
         const result = await page.evaluate(async setupSource => {
             const frame = document.createElement('iframe');
-            frame.setAttribute('crdt', 'false');
+            frame.setAttribute('collaboration', 'false');
             if (setupSource === 'fragment')
                 frame.setAttribute('srcdoc', '<p class=\"inside\">frame</p>');
             else frame.setAttribute('srcdoc', '<!doctype html><html><head><title>source</title></head><body><p class=\"inside\">frame</p></body></html>');
@@ -76,7 +76,7 @@ test('initElement renders each standalone mode without a redundant host setter o
                 for (const source of ['', mode === 'dom' ? '<p>value</p>' : 'value']) {
                     const host = document.createElement('div');
                     host.setAttribute('editor', mode);
-                    host.setAttribute('crdt', 'false');
+                    host.setAttribute('collaboration', 'false');
                     host.setAttribute('value', source);
                     let setterCalls = 0, inputs = 0, changes = 0, ready = 0;
                     const setter = host.setValue.bind(host);
@@ -95,7 +95,7 @@ test('initElement renders each standalone mode without a redundant host setter o
             }
             const input = document.createElement('input');
             input.setAttribute('editor', 'text');
-            input.setAttribute('crdt', 'false');
+            input.setAttribute('collaboration', 'false');
             input.value = 'native';
             document.body.append(input);
             await CoCreate.editor.initElement(input);
@@ -122,7 +122,7 @@ test('initElement keeps the live full-document iframe and emits ready once', () 
     const result = await page.evaluate(async () => {
         const frame = document.createElement('iframe');
         frame.setAttribute('editor', 'dom');
-        frame.setAttribute('crdt', 'false');
+        frame.setAttribute('collaboration', 'false');
         frame.srcdoc = '<!doctype html><html><head><title>source</title></head><body><p>value</p></body></html>';
         let loads = 0, ready = 0, setterCalls = 0;
         frame.addEventListener('load', () => loads++);
@@ -152,7 +152,7 @@ test('destroy and reinitialize keeps Editor-only caret placeholders out of DOM s
         for (const kind of ['dom', 'iframe']) {
             const host = kind === 'dom' ? document.createElement('div') : document.createElement('iframe');
             host.setAttribute('editor', 'dom');
-            host.setAttribute('crdt', 'false');
+            host.setAttribute('collaboration', 'false');
             if (kind === 'dom') host.setAttribute('value', '<p>start</p>');
             else host.srcdoc = '<p>start</p>';
             const loaded = kind === 'iframe'

@@ -44,7 +44,7 @@ async function fixture(source, run) {
             const { renderDOM } = await import('/editors/utilities/renderDOM.js');
             window.editor = document.createElement('div');
             editor.setAttribute('editor', 'dom');
-            editor.setAttribute('crdt', 'false');
+            editor.setAttribute('collaboration', 'false');
             editor.contentEditable = 'true';
             editor.style.minHeight = '2em';
             editor.value = source;

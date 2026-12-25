@@ -10,7 +10,7 @@ test('delayed control setters serialize, preserve user changes, and recover afte
     const result = await page.evaluate(async () => {
         const host = document.createElement('div');
         host.setAttribute('editor', 'dom');
-        host.setAttribute('crdt', 'false');
+        host.setAttribute('collaboration', 'false');
         host.setAttribute('value', '<p title="2024-01-01">value</p>');
         document.body.append(host);
         await CoCreate.editor.initElement(host);
@@ -67,7 +67,7 @@ test('overlapping host setValue calls preserve invocation order', () => fixture.
     const result = await page.evaluate(async () => {
         const host = document.createElement('div');
         host.setAttribute('editor', 'text');
-        host.setAttribute('crdt', 'false');
+        host.setAttribute('collaboration', 'false');
         host.setAttribute('value', 'initial');
         document.body.append(host);
         let delaySetters = false;
@@ -95,7 +95,7 @@ test('a host setter completing across destruction and reinitialization reconcile
     const result = await page.evaluate(async () => {
         const host = document.createElement('div');
         host.setAttribute('editor', 'text');
-        host.setAttribute('crdt', 'false');
+        host.setAttribute('collaboration', 'false');
         host.setAttribute('value', 'initial');
         document.body.append(host);
         const original = host.setValue.bind(host);
@@ -136,7 +136,7 @@ test('multiple pending host setters reconcile the reinitialized editor in invoca
     const result = await page.evaluate(async () => {
         const host = document.createElement('div');
         host.setAttribute('editor', 'text');
-        host.setAttribute('crdt', 'false');
+        host.setAttribute('collaboration', 'false');
         host.setAttribute('value', 'initial');
         document.body.append(host);
         const original = host.setValue.bind(host);
@@ -171,7 +171,7 @@ test('a delayed control setter cannot overwrite the value after rebinding to ano
             const host = document.createElement('div');
             host.id = id;
             host.setAttribute('editor', 'dom');
-            host.setAttribute('crdt', 'false');
+            host.setAttribute('collaboration', 'false');
             host.setAttribute('value', `<p title="${date}">value</p>`);
             document.body.append(host);
             return host;
@@ -221,7 +221,7 @@ test('a pending programmatic control setter finishes harmlessly after disconnect
     const result = await page.evaluate(async () => {
         const host = document.createElement('div');
         host.setAttribute('editor', 'dom');
-        host.setAttribute('crdt', 'false');
+        host.setAttribute('collaboration', 'false');
         host.setAttribute('value', '<p title="2024-01-01">value</p>');
         document.body.append(host);
         await CoCreate.editor.initElement(host);

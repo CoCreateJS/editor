@@ -66,7 +66,7 @@ test('browser Enter edits an iframe DOM source once and keeps the caret through 
             const frame = document.createElement('iframe');
             frame.id = 'frame';
             frame.setAttribute('editor', 'dom');
-            frame.setAttribute('crdt', 'false');
+            frame.setAttribute('collaboration', 'false');
             frame.srcdoc = '<p>abcd</p>';
             const loaded = new Promise(resolve => {
                 const check = () => frame.contentDocument?.URL === 'about:srcdoc'
@@ -111,7 +111,7 @@ test('browser Enter at iframe source boundaries and repeated Enter each produce 
             const frame = document.createElement('iframe');
             frame.id = 'frame';
             frame.setAttribute('editor', 'dom');
-            frame.setAttribute('crdt', 'false');
+            frame.setAttribute('collaboration', 'false');
             frame.srcdoc = '<p>abcd</p>';
             const loaded = new Promise(resolve => {
                 const check = () => frame.contentDocument?.URL === 'about:srcdoc'

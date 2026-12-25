@@ -545,7 +545,7 @@
                     : type === 'text' && surface === 'textarea' ? 'textarea' : 'div');
                 editor.className = 'source-input';
                 editor.setAttribute('editor', type);
-                editor.setAttribute('crdt', 'false');
+                editor.setAttribute('collaboration', 'false');
                 if (editor.tagName === 'DIV') editor.setAttribute('contenteditable', 'true');
                 if (editor.tagName !== 'INPUT') editor.setAttribute('spellcheck', 'false');
                 if (type === 'code') editor.setAttribute('language', activeLanguage);

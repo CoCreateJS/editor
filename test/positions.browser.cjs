@@ -11,7 +11,7 @@ async function withDOM(run, source = '<main><p class="first" title="A" style="co
             window.host = document.createElement('div');
             host.id = 'host';
             host.setAttribute('editor', 'dom');
-            host.setAttribute('crdt', 'false');
+            host.setAttribute('collaboration', 'false');
             host.setAttribute('value', source);
             document.body.append(host);
             window.errors = [];
@@ -28,7 +28,7 @@ test('the browser entry defers runtime and parsers until an editor appears', () 
     await page.evaluate(() => {
         const textarea = document.createElement('textarea');
         textarea.setAttribute('editor', 'text');
-        textarea.setAttribute('crdt', 'false');
+        textarea.setAttribute('collaboration', 'false');
         textarea.value = 'plain';
         document.body.append(textarea);
     });
@@ -201,7 +201,7 @@ test('iframe host clicks use the forwarded target without changing query resolut
             check();
         });
         frame.setAttribute('editor', 'dom');
-        frame.setAttribute('crdt', 'false');
+        frame.setAttribute('collaboration', 'false');
         await CoCreate.editor.initElement(frame);
         const paragraph = frame.contentDocument.querySelector('p');
         const detail = frame.editor.nodes.find(item => item.kind === 'element' && item.tag === 'p');
@@ -253,7 +253,7 @@ test('the binding module scans existing controls when their markup causes it to 
         return input.editor === document.querySelector('#initial-host p').getAttributeNode('title').editor;
     }), true);
 }, { markup: `<!doctype html><body>
-    <div id="initial-host" editor="dom" crdt="false"><p title="initial">text</p></div>
+    <div id="initial-host" editor="dom" collaboration="false"><p title="initial">text</p></div>
     <input id="initial-control" editor-query="#initial-host p" editor-attribute="title">
 </body>` }));
 
@@ -316,7 +316,7 @@ test('explicit initialization delegates scoped host and control scans to their m
         const scopedHost = document.createElement('div');
         scopedHost.id = 'scoped-host';
         scopedHost.setAttribute('editor', 'dom');
-        scopedHost.setAttribute('crdt', 'false');
+        scopedHost.setAttribute('collaboration', 'false');
         scopedHost.setAttribute('value', '<p title="scoped">text</p>');
         const input = document.createElement('input');
         input.setAttribute('editor-query', '#scoped-host p');

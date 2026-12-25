@@ -16,7 +16,7 @@ test('sequential DOM setValue calls skip their programmatic input events without
                 const host = document.createElement('div');
                 host.contentEditable = 'true';
                 for (const [name, value] of Object.entries({
-                    editor: 'dom', crdt: 'true', array: 'cl02-6-2', object: 'sequential-dom-setvalue',
+                    editor: 'dom', collaboration: 'true', array: 'cl02-6-2', object: 'sequential-dom-setvalue',
                     key: 'content', read: 'false', realtime: 'false', crud: 'false', save: 'false', value: initial
                 })) host.setAttribute(name, value);
                 document.body.append(host);

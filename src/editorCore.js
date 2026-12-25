@@ -228,7 +228,7 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
 
     async function init(root = globalThis.document) {
         if (!root?.querySelectorAll) return [];
-        const selector = ":is([editor], [contenteditable], input[crdt='true'], textarea[crdt='true']):not([contenteditable='false']):not([editor-query])";
+        const selector = ":is([editor], [contenteditable], input[collaboration='true'], textarea[collaboration='true']):not([contenteditable='false']):not([editor-query])";
         const elements = [];
         for (const element of root.querySelectorAll(selector)) {
             if (element.tagName !== "INPUT" || ["", "text", "search", "tel", "url", "email"]
