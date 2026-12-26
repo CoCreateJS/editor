@@ -28,7 +28,8 @@ test('a field-matched reconciliation failure dispatches one editor-error and rej
             const getAttributeAsync = element.getAttributeAsync.bind(element);
             let arrayReads = 0;
             element.getAttributeAsync = async name => {
-                if (name === 'array' && ++arrayReads === 2)
+                // The setter reads authoritative text and writes once before the event handler runs.
+                if (name === 'array' && ++arrayReads === 3)
                     throw new Error('forced field-matched reconciliation failure');
                 return getAttributeAsync(name);
             };

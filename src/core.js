@@ -93,7 +93,9 @@ function bindElementSetValue(element) {
         const active = element.editor;
         if (!active?.initialized || typeof active.getSource !== "function" ||
             typeof active.updateText !== "function") return;
-        const current = active.getSource();
+        const current = crdtBindings.has(element) && typeof active.getText === "function"
+            ? editorSource(await active.getText())
+            : active.getSource();
         if (typeof current === "string" && current !== source) {
             await active.updateText({ start: 0, length: current.length, value: source });
             if (element.editor !== active || !active.initialized) return;
@@ -114,7 +116,9 @@ function bindElementSetValue(element) {
             return;
         }
 
-        const current = this.editor?.getSource?.();
+        const current = crdtBindings.has(this) && typeof this.editor?.getText === "function"
+            ? editorSource(await this.editor.getText())
+            : this.editor?.getSource?.();
         const update = typeof current === "string" && current !== source &&
             typeof this.editor?.updateText === "function"
             ? this.editor.updateText({ start: 0, length: current.length, value: source })
