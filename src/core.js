@@ -145,7 +145,7 @@ function bindElementSetValue(element) {
             throw error;
         }
         const result = await original.call(this, source, dispatch);
-        await reconcileActiveEditor(this, source);
+        if (!collaborative) await reconcileActiveEditor(this, source);
         return result;
     };
     const setValue = function (value, dispatch) {

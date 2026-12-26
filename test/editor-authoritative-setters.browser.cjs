@@ -183,6 +183,11 @@ test('concurrent same-field setters construct changed ranges from authoritative 
         });
         assert.ok(result.reads.some(({ value }) => value === 'seed'));
         assert.ok(result.submissions.length > 0);
+        assert.ok(result.submissions.length <= 2,
+            'each initialized setter submits at most one collaborative operation');
+        for (const name of ['first', 'second'])
+            assert.ok(result.submissions.filter(({ editor }) => editor === name).length <= 1,
+                `${name} does not submit a corrective collaborative operation`);
         for (const submission of result.submissions) {
             assert.equal(typeof submission.basis, 'string', 'each collaborative submission has an authoritative source read');
             assert.deepEqual({ start: submission.start, length: submission.length, value: submission.value },

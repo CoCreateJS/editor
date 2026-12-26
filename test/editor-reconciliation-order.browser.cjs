@@ -162,10 +162,10 @@ test('back-to-back remote operations and a remote operation during setValue reco
         });
         assert.equal(result.remoteResult, 'seedXY');
         assert.equal(result.duringSetter, result.text);
-        assert.equal(result.text, 'seedX', 'the setter completes after the remote edit and its existing reconciliation remains authoritative');
+        assert.equal(result.text, 'seedXY', 'the accepted remote operation remains authoritative');
         assert.equal(result.localRange[2], 'X');
         assert.equal(result.localRange[3], 'seedX');
-        assert.deepEqual(result.operations.slice(-2).map(operation => operation.string), ['seedXY', 'seedX']);
+        assert.deepEqual(result.operations.map(operation => operation.string), ['seedX', 'seedXY']);
     });
 });
 
