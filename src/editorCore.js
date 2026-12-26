@@ -64,7 +64,8 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
             delete element.editor.updateText;
         if (mode === "text") deleteStoredEditorDetails(element);
         const modulePromise = loadEditor(mode);
-        const state = { element, mode, language, source: null, details: null, input: null, ready: null, module: null, pending: [] };
+        const state = { element, mode, language, source: null, details: null, input: null, ready: null,
+            module: null, pending: [], reconciliation: Promise.resolve() };
         activeEditors.set(element, state);
         state.ready = (async () => {
             const source = String(await initialSource);
@@ -178,34 +179,34 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
         if (!update || typeof update !== "object")
             throw new TypeError("A CRDT update object is required.");
         const explicit = update.elements ? [...update.elements] : [];
-        const targets = explicit;
-        if (!targets.length) {
-            for (const [element, state] of [...activeEditors]) {
-                if ((!update.array || await element.getAttributeAsync?.("array") === update.array) &&
-                    (!update.object || await element.getAttributeAsync?.("object") === update.object) &&
-                    (!update.key || await element.getAttributeAsync?.("key") === update.key) &&
-                    activeEditors.get(element) === state)
-                    targets.push(element);
-            }
-        }
-        const results = [];
-        for (const element of targets) {
-            const state = activeEditors.get(element);
-            if (!state?.module || (state.mode !== "text" && !getStoredEditorDetails(element))) continue;
-            const pending = state?.pending[0];
-            const echo = pending && pending.start === update.start && pending.value === update.value &&
-                pending.length === (update.length ?? update.end - update.start) ? state.pending.shift() : null;
-            const selection = echo?.selection || await state?.module?.getSelection?.(element);
-            if (activeEditors.get(element) !== state) continue;
-            let result;
-            if (state.mode === "text") result = await state.module.updateEditor(element, update, state.source);
-            else {
-                result = await updateStoredEditorDetails(element,
-                    update.local || echo ? { ...update, local: true } : update,
-                    () => activeEditors.get(element) === state);
-            }
-            if (activeEditors.get(element) !== state) continue;
-            if (state) {
+        const explicitTargets = explicit.length > 0;
+        const targets = explicitTargets
+            ? explicit.map(element => [element, activeEditors.get(element)])
+            : [...activeEditors];
+        // Reserve each Editor's dispatch slot before any field lookup or mode work can await.
+        const reconciliations = targets.map(([element, state]) => {
+            if (!state) return Promise.resolve([]);
+            const reconcile = async () => {
+                if (activeEditors.get(element) !== state) return [];
+                if (!explicitTargets &&
+                    ((update.array && await element.getAttributeAsync?.("array") !== update.array) ||
+                        (update.object && await element.getAttributeAsync?.("object") !== update.object) ||
+                        (update.key && await element.getAttributeAsync?.("key") !== update.key) ||
+                        activeEditors.get(element) !== state)) return [];
+                if (!state.module || (state.mode !== "text" && !getStoredEditorDetails(element))) return [];
+                const pending = state.pending[0];
+                const echo = pending && pending.start === update.start && pending.value === update.value &&
+                    pending.length === (update.length ?? update.end - update.start) ? state.pending.shift() : null;
+                const selection = echo?.selection || await state.module.getSelection?.(element);
+                if (activeEditors.get(element) !== state) return [];
+                let result;
+                if (state.mode === "text") result = await state.module.updateEditor(element, update, state.source);
+                else {
+                    result = await updateStoredEditorDetails(element,
+                        update.local || echo ? { ...update, local: true } : update,
+                        () => activeEditors.get(element) === state);
+                }
+                if (activeEditors.get(element) !== state) return [];
                 state.source = result.source;
                 state.input?.setValue(result.source);
                 state.details = result.editorDetails;
@@ -215,15 +216,18 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
                         Object.entries(selection).map(([key, offset]) => [key, mapOffset(offset, update.start, length, update.value.length)]));
                     await state.module.setSelection(element, next);
                 }
-            }
-            if (activeEditors.get(element) !== state) continue;
-            const output = state.mode === "text" ? result :
-                { ...result, editorDetails: state.details || result.editorDetails };
-            events.emit("editor-update", { element, update, result: output });
-            if (state.mode !== "text") dispatch(element, "editor-details-change", { update, result: output });
-            results.push(output);
-        }
-        return results;
+                if (activeEditors.get(element) !== state) return [];
+                const output = state.mode === "text" ? result :
+                    { ...result, editorDetails: state.details || result.editorDetails };
+                events.emit("editor-update", { element, update, result: output });
+                if (state.mode !== "text") dispatch(element, "editor-details-change", { update, result: output });
+                return [output];
+            };
+            const result = state.reconciliation.then(reconcile, reconcile);
+            state.reconciliation = result.then(() => undefined, () => undefined);
+            return result;
+        });
+        return (await Promise.all(reconciliations)).flat();
     }
 
     async function init(root = globalThis.document) {
