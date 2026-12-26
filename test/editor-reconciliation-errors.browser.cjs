@@ -48,7 +48,8 @@ test('a field-matched reconciliation failure dispatches one editor-error and rej
         assert.equal(result.editor, 'seed');
         assert.equal(result.collaboration, 'seedX');
         assert.equal(result.operations, 1);
-        assert.equal(result.operation.value, 'seedX');
+        assert.deepEqual({ start: result.operation.start, length: result.operation.length,
+            value: result.operation.value }, { start: 4, length: 0, value: 'X' });
         assert.deepEqual(result.errors, ['forced field-matched reconciliation failure']);
     });
 });
