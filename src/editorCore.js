@@ -176,6 +176,10 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
     }
 
     async function receiveUpdate(update) {
+        return reconcileUpdate(update);
+    }
+
+    async function reconcileUpdate(update, onEditorError) {
         if (!update || typeof update !== "object")
             throw new TypeError("A CRDT update object is required.");
         const explicit = update.elements ? [...update.elements] : [];
@@ -223,7 +227,10 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
                 if (state.mode !== "text") dispatch(element, "editor-details-change", { update, result: output });
                 return [output];
             };
-            const result = state.reconciliation.then(reconcile, reconcile);
+            const result = state.reconciliation.then(reconcile, reconcile).catch(error => {
+                onEditorError?.(element, error);
+                throw error;
+            });
             state.reconciliation = result.then(() => undefined, () => undefined);
             return result;
         });
@@ -260,10 +267,8 @@ export function createEditorCore({ updateText, eventTarget = globalThis.window }
         return activeEditors.get(element)?.module?.getRange?.(element, start, end);
     }
 
-    const onCRDTUpdate = event => receiveUpdate(event.detail).catch(error => {
-        if (event.detail?.elements) for (const element of event.detail.elements)
-            dispatch(element, "editor-error", { error });
-    });
+    const onCRDTUpdate = event => reconcileUpdate(event.detail,
+        (element, error) => dispatch(element, "editor-error", { error })).catch(() => {});
     eventTarget?.addEventListener?.("cocreate-crdt-update", onCRDTUpdate);
 
     return {
